@@ -277,15 +277,16 @@
     <div class="header-inner">
     <div style="flex-shrink:0">
       <div class="header-title">🚗 ciel autoworks</div>
-      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v1.99</span></div>
+      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v2.00</span></div>
     </div>
     <div class="tabs">
       <div class="tab" onclick="switchTab('loaner')">代車/レンタ</div>
       <div class="tab active" onclick="switchTab('stock')">販売車</div>
       <div class="tab" onclick="switchTab('inspection')">点検シート</div>
-      <div class="tab" onclick="switchTab('news')">News</div>
+      <div class="tab" onclick="switchTab('task')">タスク</div>
     </div>
     <div class="header-right">
+      <button type="button" id="btn-news" onclick="switchTab('news')" title="News" aria-label="News" style="background:none;border:none;border-bottom:2px solid transparent;cursor:pointer;padding:4px 6px;font-size:18px;flex-shrink:0;line-height:1">📰</button>
       <a href="https://cielautoworks.github.io/ciel-system/" target="_blank" rel="noopener" style="background:none;border:none;cursor:pointer;padding:4px 6px;color:var(--text3);font-size:18px;flex-shrink:0;line-height:1;text-decoration:none" title="ciel-systemを開く">🏠</a>
       <button onclick="manualRefresh()" id="btn-refresh" style="background:none;border:none;cursor:pointer;padding:4px 6px;color:var(--text3);font-size:18px;flex-shrink:0" title="更新">🔄</button>
       <span class="sync-badge connecting" id="sync-st" style="flex-shrink:0">● 接続中</span>
@@ -296,7 +297,7 @@
     <div class="tab" onclick="switchTab('loaner')">代車/レンタ</div>
     <div class="tab active" onclick="switchTab('stock')">販売車</div>
     <div class="tab" onclick="switchTab('inspection')">点検シート</div>
-    <div class="tab" onclick="switchTab('news')">News</div>
+    <div class="tab" onclick="switchTab('task')">タスク</div>
   </div>
 
   <!-- 代車/レンタタブ -->
@@ -432,6 +433,11 @@
   </div>
 
   <!-- Newsタブ -->
+  <!-- タスクタブ -->
+  <div id="tab-task" class="content hidden">
+    <p style="text-align:center;color:var(--text3);font-size:13px;padding:30px 0">タスク機能は準備中です</p>
+  </div>
+
   <div id="tab-news" class="content hidden">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
       <span style="font-size:13px;font-weight:700">News</span>
@@ -1008,7 +1014,9 @@ window.deleteNewsItem=async function(id){
 };
 
 window.switchTab=function(tab){
-  ['loaner','stock','inspection','news'].forEach(t=>document.getElementById('tab-'+t).classList.toggle('hidden',t!==tab));
+  ['loaner','stock','inspection','task','news'].forEach(t=>document.getElementById('tab-'+t).classList.toggle('hidden',t!==tab));
+  // Newsはタブではなくヘッダーのボタン。表示中は下線を付ける
+  document.getElementById('btn-news').style.borderBottomColor=tab==='news'?'var(--accent)':'transparent';
   // ヘッダー内タブ（PC）とモバイルタブ両方のアクティブ状態を更新
   document.querySelectorAll('.tab').forEach(el=>{
     const t=el.getAttribute('onclick')?.match(/switchTab\('(\w+)'\)/)?.[1];
