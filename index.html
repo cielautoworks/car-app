@@ -277,7 +277,7 @@
     <div class="header-inner">
     <div style="flex-shrink:0">
       <div class="header-title">🚗 ciel autoworks</div>
-      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v1.98</span></div>
+      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v1.99</span></div>
     </div>
     <div class="tabs">
       <div class="tab" onclick="switchTab('loaner')">代車/レンタ</div>
@@ -332,8 +332,7 @@
   <!-- 販売車タブ -->
   <div id="tab-stock" class="content">
     <div style="display:flex;gap:6px;margin-bottom:10px;align-items:center;flex-wrap:wrap">
-      <button class="btn btn-sm btn-primary" onclick="document.getElementById('csv-input').click()">📂 CSV読込</button>
-      <input type="file" id="csv-input" accept=".csv,.CSV" style="display:none" onchange="importCSV(event)">
+      <a class="btn btn-sm btn-primary" href="https://cielautoworks.github.io/ciel-system/" target="_blank" rel="noopener" style="text-decoration:none">🏠 棚卸CSVはハブで取込</a>
       <button class="btn btn-sm btn-amber" onclick="document.getElementById('csv-update-input').click()">🔄 棚卸更新</button>
       <input type="file" id="csv-update-input" accept=".csv,.CSV" style="display:none" onchange="importCSVUpdate(event)">
       <span style="font-size:11px;color:#fff;font-weight:600" id="csv-count"></span><span style="font-size:11px;color:#fff;font-weight:600;margin-left:6px" id="filter-count"></span>
@@ -556,7 +555,7 @@
 <div class="modal-wrap" id="modal-csv-update">
   <div class="modal-box"><div class="modal-handle"></div>
     <p class="modal-title">🔄 棚卸更新の確認</p>
-    <p style="font-size:12px;color:var(--text2);margin-bottom:10px">アプリにあってCSVにない車両です。納車完了にする車両をチェックしてください。</p>
+    <p style="font-size:12px;color:var(--text2);margin-bottom:10px">アプリにあってCSVにない車両です。初期状態は「そのまま」です。処理する車両だけ選んでください。</p>
     <div style="display:flex;gap:6px;margin-bottom:8px">
       <button class="btn btn-sm" style="flex:1;border-color:var(--pink);color:var(--pink)" onclick="csvUpdateCheckAll('sold')">全て納車待ち</button>
       <button class="btn btn-sm" style="flex:1;border-color:var(--green);color:var(--green)" onclick="csvUpdateCheckAll('delivered')">全て納車完了</button>
@@ -968,7 +967,7 @@ window.manualRefresh=async function manualRefresh(){
 
 // ===== News(変更履歴) =====
 // 記録対象：点検シート追加・清掃/撮影/整備/部品注文(ON完了時のみ)・店頭/点検ステータス変更・
-// 代車/レンタの貸出/予約/返却/取消・納車完了・新規車両登録(まとめ1件)。
+// 代車/レンタの貸出/予約/返却/取消・納車完了。(新規車両登録のNewsはハブの棚卸CSV取込で記録される)
 // AA出品票の追加・アーカイブのAA画像削除/完全削除は対象外。
 async function logNews(vin,message){
   try{
@@ -1351,13 +1350,7 @@ window.removeFromLoaner=async function(vid){
   await dbUpd(`stock/${vid}`,{isLoaner:false,status1:'floor'});closeModal('modal-stock-detail');
 };
 
-// ===== CSV =====
-window.importCSV=function(e){
-  const file=e.target.files[0];if(!file)return;
-  const reader=new FileReader();
-  reader.onload=ev=>{parseCSV(ev.target.result);e.target.value='';};
-  reader.readAsText(file,'Shift-JIS');
-};
+// ===== CSV(棚卸更新のみ。新規登録・項目の更新はハブで行う) =====
 // CSV共通ヘッダー解析
 function parseCSVHeader(text){
   text=text.replace(/^﻿/,'');
@@ -1368,93 +1361,29 @@ function parseCSVHeader(text){
   }
   const hdrs=parseLine(lines[hi]).map(h=>h.replace(/"/g,'').trim());
   const fi=(...c)=>{for(const x of c){const i=hdrs.indexOf(x);if(i>=0)return i;}return -1;};
-  const idx={
-    date:fi('仕入日'),name:fi('車名'),sup:fi('仕入先名'),
-    color:fi('色'),vin:fi('車台番号'),year:fi('年式'),
-    shaken:fi('車検期限'),price:fi('仕入金額'),total:fi('合計'),
-  };
+  const idx={vin:fi('車台番号')};
   const g=(row,i)=>i>=0&&i<row.length?row[i].replace(/^"|"$/g,'').trim():'';
   return {lines,hi,idx,g};
 }
-// ハブ(ciel-system)のtanaoroshiと車台番号を揃えるための正規化(空白除去+大文字化)。
-// stock自体の vin 表記(未正規化のまま)は既存動作を変えないよう、そのまま保持する。
+// 車台番号の突き合わせ用の正規化(空白除去+大文字化。shared_contract.md 3章)。stockのvin自体は書き換えない。
 function normVin(v){ return (v||'').replace(/\s+/g,'').toUpperCase(); }
 // 仕入先名の表示用変換(表示のみ。Firebaseのstock.supの値は変えない。pricing.htmlと同じルール)
 function displaySupplier(sup){ if(!sup) return ''; if(sup.includes('新潟県中古車販売商工組合')) return 'JU新潟'; if(sup.includes('トヨタユーゼック') || sup.includes('TAA東北')) return 'TAA東北'; return sup; }
 
-function parseCSV(text){
-  const {lines,hi,idx,g}=parseCSVHeader(text);
-  const existVins=new Set(Object.values(stock).map(v=>v.vin).filter(Boolean));
-  const batch={};
-  const tanaoroshiBatch={}; // adsData/tanaoroshi用。ads.html/ハブ経由のAA出品票候補・掲載チェックにここから車両が見えるようにするため、stockと同時に登録する。
-  let added=0,skipped=0;
-  for(let i=hi+1;i<lines.length;i++){
-    const row=parseLine(lines[i]);if(!row||row.length<5)continue;
-    const first=g(row,0);
-    if(!first||!/^(平成|令和|昭和|\d{4})/.test(first))continue;
-    const vin=g(row,idx.vin);
-    if(vin&&existVins.has(vin)){skipped++;continue;}
-    const id=uid();
-    // tanaoroshi用は、ads.html側の日付解析(「令和7年11月」等の表記を前提)に合わせるため、
-    // fmtDate()で変換する前の生の文字列をそのまま使う(stock用のv.date/v.shakenとは別に保持)。
-    const rawDate=g(row,idx.date), rawShaken=g(row,idx.shaken);
-    const v={
-      id,date:fmtDate(rawDate),
-      name:toFullWidth(g(row,idx.name)),sup:g(row,idx.sup),
-      color:g(row,idx.color),vin,year:fmtDate(g(row,idx.year)),
-      shaken:fmtDate(rawShaken),
-      price:g(row,idx.price),total:g(row,idx.total),
-      regNo:'',status1:'undelivered',status2:'none',
-      cleaned:false,photographed:false,maintained:false,needsParts:false,
-      memo:'',isLoaner:false,addedAt:nowTs()
-    };
-    if(v.name||v.vin){
-      batch[id]=v;if(vin)existVins.add(vin);added++;
-      if(vin){
-        tanaoroshiBatch[normVin(vin)]={
-          car_name:v.name,color:v.color,shaken:rawShaken,shiire_date:rawDate,
-        };
-      }
-    }
-  }
-  if(!added){alert(`追加: 0台 / スキップ(重複): ${skipped}台`);return;}
-  Promise.all([
-    update(ref(db,'stock'),batch),
-    update(ref(db,'adsData/tanaoroshi'),tanaoroshiBatch),
-  ]).then(()=>{
-    alert(`読み込み完了 ✅\n追加: ${added}台 / スキップ(重複): ${skipped}台`);
-    logNews('', `新規車両を${added}台登録しました`);
-  }).catch(err=>alert('保存エラー: '+err.message));
-}
+// CSVに無い在庫車(納車済み等)を洗い出す。CSVにある車の項目は一切書き換えない。
 function parseCSVUpdate(text){
   const {lines,hi,idx,g}=parseCSVHeader(text);
-  const csvVins=new Map();
+  const csvVins=new Set();
   for(let i=hi+1;i<lines.length;i++){
     const row=parseLine(lines[i]);if(!row||row.length<5)continue;
     const first=g(row,0);
     if(!first||!/^(平成|令和|昭和|\d{4})/.test(first))continue;
-    const vin=g(row,idx.vin);
-    if(vin) csvVins.set(vin,{
-      date:fmtDate(g(row,idx.date)),
-      name:toFullWidth(g(row,idx.name)),sup:g(row,idx.sup),
-      color:g(row,idx.color),vin,year:fmtDate(g(row,idx.year)),
-      shaken:fmtDate(g(row,idx.shaken)),
-      price:g(row,idx.price),total:g(row,idx.total),
-    });
+    const vin=normVin(g(row,idx.vin));
+    if(vin)csvVins.add(vin);
   }
   if(csvVins.size===0){alert('CSVのデータを読み取れませんでした');return;}
-  const appVehicles=Object.values(stock);
-  const missing=[],updates=[];
-  for(const v of appVehicles){
-    if(v.vin&&csvVins.has(v.vin)) updates.push({appId:v.id,csvData:csvVins.get(v.vin)});
-    else missing.push(v);
-  }
-  csvUpdatePendingData={updates,csvVins};
-  csvUpdateMissingIds=missing.map(v=>v.id);
-  if(missing.length===0){
-    if(!confirm(`CSV照合完了\n上書き更新: ${updates.length}台\n未掲載（納車完了候補）: 0台\n\n上書き更新を実行しますか？`))return;
-    applyCsvUpdateDirect(updates);return;
-  }
+  const missing=Object.values(stock).filter(v=>!csvVins.has(normVin(v.vin)));
+  if(!missing.length){alert(`CSV照合完了\nCSVに無い在庫車はありません(CSV: ${csvVins.size}台)`);return;}
   const el=document.getElementById('csv-update-list');
   el.innerHTML=missing.map(v=>`
     <div style="padding:8px 0;border-bottom:1px solid var(--border)">
@@ -1466,11 +1395,11 @@ function parseCSVUpdate(text){
           <span style="color:var(--pink)">納車待ち</span>
         </label>
         <label style="display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;flex:1;background:var(--surface2);border-radius:4px;padding:4px 6px">
-          <input type="radio" name="csv-miss-${v.id}" value="delivered" class="csv-update-action" data-id="${v.id}" style="accent-color:var(--green)" checked>
+          <input type="radio" name="csv-miss-${v.id}" value="delivered" class="csv-update-action" data-id="${v.id}" style="accent-color:var(--green)">
           <span style="color:var(--green)">納車完了</span>
         </label>
         <label style="display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;flex:1;background:var(--surface2);border-radius:4px;padding:4px 6px">
-          <input type="radio" name="csv-miss-${v.id}" value="keep" class="csv-update-action" data-id="${v.id}">
+          <input type="radio" name="csv-miss-${v.id}" value="keep" class="csv-update-action" data-id="${v.id}" checked>
           <span>そのまま</span>
         </label>
       </div>
@@ -1486,19 +1415,6 @@ function parseLine(line){
   }
   res.push(cur);return res;
 }
-function fmtDate(s){
-  if(!s)return '';
-  let m=s.match(/令和\s*(\d+)\s*[\/．年]\s*(\d+)\s*[\/．月]\s*(\d+)/);
-  if(m)return`${2018+parseInt(m[1])}-${String(m[2]).padStart(2,'0')}-${String(m[3]).padStart(2,'0')}`;
-  m=s.match(/平成\s*(\d+)\s*[\/．年]\s*(\d+)\s*[\/．月]\s*(\d+)/);
-  if(m)return`${1988+parseInt(m[1])}-${String(m[2]).padStart(2,'0')}-${String(m[3]).padStart(2,'0')}`;
-  m=s.match(/昭和\s*(\d+)\s*[\/．年]\s*(\d+)\s*[\/．月]\s*(\d+)/);
-  if(m)return`${1925+parseInt(m[1])}-${String(m[2]).padStart(2,'0')}-${String(m[3]).padStart(2,'0')}`;
-  m=s.match(/^(\d{4})[\/\-\.](\d{1,2})[\/\-\.](\d{1,2})/);
-  if(m)return`${m[1]}-${String(m[2]).padStart(2,'0')}-${String(m[3]).padStart(2,'0')}`;
-  return s;
-}
-
 // ===== 販売車統計BOX + 一覧（代車タブと同じ1関数構造）=====
 window.toggleStockStatFilter=function(f){
   stockStatFilter=stockStatFilter===f?null:f;
@@ -2215,16 +2131,18 @@ window.previewPhoto=function(e){
     document.getElementById('up-preview').innerHTML=`<img src="${url}" style="max-height:130px;border-radius:6px;object-fit:contain">`;
   });
 };
-let csvUpdatePendingData={}; // {id: vehicleData} 今回のCSVデータ
-let csvUpdateMissingIds=[]; // アプリにあってCSVにないID
-
+// CSVの文字コードを自動判定(BOM付きUTF-8 / BOMなしUTF-8 / Shift-JIS)。
+// UTF-8として正しく読めなければShift-JISとみなす。TextDecoderはBOMを自動で取り除く。
+function decodeCSV(buf){
+  try{return new TextDecoder('utf-8',{fatal:true}).decode(buf);}
+  catch(e){return new TextDecoder('shift_jis').decode(buf);}
+}
 window.importCSVUpdate=function(e){
   const file=e.target.files[0];if(!file)return;
   const reader=new FileReader();
-  reader.onload=ev=>{parseCSVUpdate(ev.target.result);e.target.value='';};
-  reader.readAsText(file,'Shift-JIS');
+  reader.onload=ev=>{parseCSVUpdate(decodeCSV(ev.target.result));e.target.value='';};
+  reader.readAsArrayBuffer(file);
 };
-
 
 window.csvUpdateCheckAll=function(val){
   // 全車両を指定の値に一括変更
@@ -2234,7 +2152,6 @@ window.csvUpdateCheckAll=function(val){
 };
 
 window.applyCsvUpdate=async function(){
-  const {updates}=csvUpdatePendingData;
   // ラジオボタンから各車両の操作を収集
   const toSold=[];
   const toArchive=[];
@@ -2243,12 +2160,9 @@ window.applyCsvUpdate=async function(){
     else if(rb.value==='delivered')toArchive.push(rb.dataset.id);
     // keep は何もしない
   });
+  if(!toSold.length&&!toArchive.length){closeModal('modal-csv-update');return;}
   showLoading('棚卸更新中...');
   const promises=[];
-  // 照合車両：CSVデータで上書き（ステータス等は保持）
-  for(const {appId,csvData} of updates){
-    promises.push(dbUpd(`stock/${appId}`,csvData));
-  }
   // 納車待ちに変更
   for(const id of toSold){
     const v=stock[id];if(!v)continue;
@@ -2259,15 +2173,9 @@ window.applyCsvUpdate=async function(){
   if(toArchive.length)await archiveMultiple(toArchive);
   closeModal('modal-csv-update');
   hideLoading();
-  alert(`棚卸更新完了\n情報上書き: ${updates.length}台\n納車待ちに変更: ${toSold.length}台\nアーカイブへ移動: ${toArchive.length}台`);
+  alert(`棚卸更新完了\n納車待ちに変更: ${toSold.length}台\nアーカイブへ移動: ${toArchive.length}台`);
 };
 
-async function applyCsvUpdateDirect(updates){
-  showLoading('棚卸更新中...');
-  await Promise.all(updates.map(({appId,csvData})=>dbUpd(`stock/${appId}`,csvData)));
-  hideLoading();
-  alert(`棚卸更新完了\n情報上書き: ${updates.length}台`);
-}
 let selectedUpVehicleId=null;
 
 // 販売車カードから画像登録（その車両を自動選択してアップロードモーダルを開く）
