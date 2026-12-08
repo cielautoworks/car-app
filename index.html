@@ -277,7 +277,7 @@
     <div class="header-inner">
     <div style="flex-shrink:0">
       <div class="header-title">🚗 ciel autoworks</div>
-      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v1.95</span></div>
+      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v1.98</span></div>
     </div>
     <div class="tabs">
       <div class="tab" onclick="switchTab('loaner')">代車/レンタ</div>
@@ -534,6 +534,23 @@
       <button class="btn" style="flex:1" onclick="closeModal('modal-edit-history')">キャンセル</button>
       <button class="btn btn-primary" style="flex:1" onclick="saveEditHistory()">保存</button>
     </div>
+  </div>
+</div>
+
+<!-- 納車整備リスト -->
+<div class="modal-wrap" id="modal-dmaint">
+  <div class="modal-box"><div class="modal-handle"></div>
+    <p class="modal-title">🔧 納車整備リスト</p>
+    <p style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:4px" id="dmaint-car"></p>
+    <p style="font-size:11px;color:var(--text3);margin-bottom:10px" id="dmaint-status"></p>
+    <div id="dmaint-list" style="display:flex;flex-wrap:wrap;gap:8px"></div>
+    <p class="lbl" style="margin-top:14px">項目を追加</p>
+    <div style="display:flex;gap:6px">
+      <input type="text" id="dmaint-new" maxlength="30" placeholder="例：タイヤ交換、ナンバー枠" style="flex:1;margin-bottom:0" onkeydown="if(event.key==='Enter'){event.preventDefault();addDmaintItem();}">
+      <button class="btn btn-primary btn-sm" onclick="addDmaintItem()">追加</button>
+    </div>
+    <p style="font-size:10px;color:var(--text3);margin-top:6px">※点灯中の項目をタップすると完了(消灯)。全部消灯すると「納車整備」ボタンも消灯します。</p>
+    <button class="btn" style="width:100%;margin-top:12px" onclick="closeModal('modal-dmaint')">閉じる</button>
   </div>
 </div>
 <div class="modal-wrap" id="modal-csv-update">
@@ -1623,7 +1640,7 @@ window.renderStock=function(){
       btnsHtml='<div class="action-btns-row">';
       if(s1==='sold'){
         btnsHtml+=`<button class="action-btn action-btn-dclean ${dCleanOn?'on':''}" onclick="quickAction(event,'${v.id}','dclean')">納車<br>清掃</button>`;
-        btnsHtml+=`<button class="action-btn action-btn-dmaint ${dMaintOn?'on':''}" onclick="quickAction(event,'${v.id}','dmaint')">納車<br>整備</button>`;
+        btnsHtml+=`<button class="action-btn action-btn-dmaint ${dMaintOn?'on':''}" onclick="openDeliveryMaint(event,'${v.id}')">納車<br>整備</button>`;
         btnsHtml+=`<button class="action-btn action-btn-doc ${docDoneOn?'on':''}" onclick="quickAction(event,'${v.id}','doc')">登録<br>手続</button>`;
       }else{
         btnsHtml+=`<button class="action-btn action-btn-clean ${cleanCls}" onclick="quickAction(event,'${v.id}','clean')">清掃<br>完了</button>`;
@@ -1728,13 +1745,89 @@ window.quickAction=async function(e,id,type){
     logNews(v.vin, `${v.name}${colorStr}の部品注文が完了しました`);
   }
 };
+// ===== 納車整備リスト(納車待ちカードの「納車整備」ボタンから開く) =====
+// stock/{id}/deliveryMaintItems = { キー: {label, on} } (on=true が点灯=未完了)。
+// 全項目が消灯(on=false)になると deliveryMaint(従来の納車整備ボタンの点灯状態)も false にする。
+// 未作成の車は、deliveryMaint が true なら既定の5項目すべて点灯、false なら全消灯として扱う。
+const DELIVERY_MAINT_DEFAULTS=['基本整備','バッテリー','ワイパー','エンジンオイル','キーレス電池'];
+let dmaintVid=null;
+function escHtml(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function getDmaintItems(v){
+  const cur=v.deliveryMaintItems;
+  if(cur&&typeof cur==='object'&&Object.keys(cur).length)return JSON.parse(JSON.stringify(cur));
+  const on=!!v.deliveryMaint,items={};
+  DELIVERY_MAINT_DEFAULTS.forEach((l,i)=>{items['d'+(i+1)]={label:l,on};});
+  return items;
+}
+function sortDmaintKeys(items){
+  return Object.keys(items).sort((a,b)=>{
+    const ra=a[0]==='d'?0:1,rb=b[0]==='d'?0:1;
+    return ra!==rb?ra-rb:(Number(a.slice(1))||0)-(Number(b.slice(1))||0);
+  });
+}
+function renderDmaintModal(){
+  const v=stock[dmaintVid];
+  if(!v){closeModal('modal-dmaint');return;}
+  const items=getDmaintItems(v),keys=sortDmaintKeys(items);
+  const left=keys.filter(k=>items[k].on).length;
+  document.getElementById('dmaint-car').textContent=(v.name||'')+(v.color?' '+toFullWidth(v.color):'');
+  document.getElementById('dmaint-status').textContent=left?`残り ${left} 項目`:'✅ すべて完了(納車整備ボタンは消灯しています)';
+  document.getElementById('dmaint-list').innerHTML=keys.map(k=>{
+    const it=items[k];
+    return `<div style="display:flex;align-items:stretch;gap:2px">
+      <button class="action-btn action-btn-dmaint ${it.on?'on':''}" style="width:auto;min-width:104px;height:48px;padding:0 12px" onclick="toggleDmaintItem('${k}')">${escHtml(it.label)}</button>
+      ${k[0]==='c'?`<button class="btn btn-xs btn-gray" style="align-self:center" onclick="removeDmaintItem('${k}')" title="この項目を削除">✕</button>`:''}
+    </div>`;
+  }).join('');
+}
+async function saveDmaintItems(items){
+  const anyOn=Object.values(items).some(i=>i.on);
+  try{
+    await dbUpd(`stock/${dmaintVid}`,{deliveryMaintItems:items,deliveryMaint:anyOn});
+  }catch(err){alert('保存に失敗しました: '+err.message);}
+  renderDmaintModal();
+}
+window.openDeliveryMaint=function(e,id){
+  if(e)e.stopPropagation();
+  if(!stock[id])return;
+  dmaintVid=id;
+  document.getElementById('dmaint-new').value='';
+  renderDmaintModal();
+  openModal('modal-dmaint');
+};
+window.toggleDmaintItem=async function(key){
+  const v=stock[dmaintVid];if(!v)return;
+  const items=getDmaintItems(v);
+  if(!items[key])return;
+  items[key].on=!items[key].on;
+  await saveDmaintItems(items);
+};
+window.addDmaintItem=async function(){
+  const v=stock[dmaintVid];if(!v)return;
+  const inp=document.getElementById('dmaint-new');
+  const label=inp.value.trim();
+  if(!label)return;
+  const items=getDmaintItems(v);
+  items['c'+Date.now()]={label,on:true};
+  inp.value='';
+  await saveDmaintItems(items);
+};
+window.removeDmaintItem=async function(key){
+  const v=stock[dmaintVid];if(!v)return;
+  const items=getDmaintItems(v);
+  if(!items[key])return;
+  if(!confirm(`「${items[key].label}」を削除しますか？`))return;
+  delete items[key];
+  await saveDmaintItems(items);
+};
+
 window.indivChange=async function(id,field,val){
   if(field==='s1'){
     const v=stock[id];if(!v)return;
     const upd={status1:val};
     if(val==='sold'){
       // 納車待ちに変更：納車3ボタンON、店頭作業ボタンは全てリセット
-      upd.deliveryClean=true;upd.deliveryMaint=true;upd.docDone=true;
+      upd.deliveryClean=true;upd.deliveryMaint=true;upd.docDone=true;upd.deliveryMaintItems=null;
       upd.cleaned=false;upd.photographed=false;upd.maintained=false;
     }
     // 代車・レンタカーに変更した場合、まだ登録されていなければ代車タブに追加
@@ -2159,7 +2252,7 @@ window.applyCsvUpdate=async function(){
   // 納車待ちに変更
   for(const id of toSold){
     const v=stock[id];if(!v)continue;
-    promises.push(dbUpd(`stock/${id}`,{status1:'sold',deliveryClean:true,deliveryMaint:true,docDone:true,cleaned:false,photographed:false,maintained:false}));
+    promises.push(dbUpd(`stock/${id}`,{status1:'sold',deliveryClean:true,deliveryMaint:true,deliveryMaintItems:null,docDone:true,cleaned:false,photographed:false,maintained:false}));
   }
   if(promises.length)await Promise.all(promises);
   // 納車完了→アーカイブ（パス移動）
@@ -2348,7 +2441,7 @@ window.toggleInspHistory=async function(){
     btn.style.color=inspShowHistory?'var(--cyan)':'';
     btn.textContent=inspShowHistory?'📁 履歴中':'📁 履歴';
   }
-  if(inspShowHistory&&Object.keys(stockArchive).length===0){
+  if(inspShowHistory&&!archiveLoaded){
     await fetchArchive();
   }
   renderInspections();
@@ -2408,7 +2501,10 @@ window.renderInspections=function renderInspections(){
       <input type="checkbox" class="photo-chk" data-id="${ins.id}" ${chk} onchange="toggleInspCheck('${ins.id}',this.checked)">
       ${isArchived?`<div style="font-size:9px;color:var(--text3);position:absolute;top:4px;right:4px;background:var(--surface2);padding:1px 4px;border-radius:3px">納車済</div>`:''}
       <div class="photo-info" style="padding:8px">
-        <div style="font-size:11px;font-weight:700;color:var(--text);cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:22px" onclick="viewPhotoById('${ins.id}')">${displayName}</div>
+        <div style="display:flex;align-items:center;gap:4px;padding-right:22px">
+          <div style="font-size:11px;font-weight:700;color:var(--text);cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:0 1 auto" onclick="viewPhotoById('${ins.id}')">${displayName}</div>
+          ${v&&v.vin&&(aaPhotoCounts[v.vin]||0)>0?`<span class="badge b-ad" style="cursor:pointer;flex-shrink:0" onclick="event.stopPropagation();openAaViewerByVin(decodeURIComponent('${encodeURIComponent(v.vin)}'))">AA</span>`:''}
+        </div>
         <div style="font-size:10px;color:var(--text3);margin-top:2px">${ins.date}${ins.needsParts?'<span style="color:var(--red)"> 🔩</span>':''}${ins.memo?'<span style="color:var(--text2)"> · '+ins.memo+'</span>':''}</div>
         ${ins.inspMemo?`<div style="font-size:10px;color:var(--amber);margin-top:2px">📝 ${ins.inspMemo}</div>`:''}
         <div style="display:flex;gap:4px;margin-top:6px;flex-wrap:wrap;align-items:center">
@@ -2535,6 +2631,7 @@ window.openAaViewer=async function(vin){
   }
   setSyncSt('● 同期済み','ok');
 };
+window.openAaViewerByVin=function(vin){ if(vin)openAaViewer(vin); };
 window.closeAaViewer=function(){document.getElementById('aa-viewer').classList.remove('open');};
 // 背景(画像以外の領域)タップで閉じる。full-img-containerの既存パターンに合わせる。
 document.getElementById('aa-viewer-body').addEventListener('click',e=>{
@@ -2608,11 +2705,12 @@ window.fullImgParts=async function(){
 };
 
 // ===== アーカイブ（納車完了パス分離）=====
-// 納車完了(アーカイブ)時に、AA出品票関連データ(aaPhotos・car-app自身のlistings/listingPhotos)を削除する。
-// 点検シート(inspections/inspectionPhotos)は絶対に参照・削除しない。
-async function deleteAaDataForVehicle(vin,vehicleId){
+// 納車完了(アーカイブ)時は、car-app自身の旧listings/listingPhotosだけ削除し、aaPhotosは残す(v1.98〜)。
+// aaPhotos・点検シートは、アーカイブ画面から手動で削除するまで閲覧できる(容量が気になる分は期間絞り込み+一括削除)。
+// keepAaPhotos=true のときは aaPhotos/aaPhotoCounts を残す(納車完了時。アーカイブ画面から手動で削除するまで閲覧可能)
+async function deleteAaDataForVehicle(vin,vehicleId,keepAaPhotos){
   const dels=[];
-  if(vin){
+  if(vin&&!keepAaPhotos){
     dels.push(remove(ref(db,`aaPhotos/${vin}`)));
     dels.push(remove(ref(db,`adsData/aaPhotoCounts/${vin}`)));
     delete aaPhotoCounts[vin];
@@ -2661,7 +2759,7 @@ async function archiveVehicle(id){
   // 2. stockから削除
   await remove(ref(db,`stock/${id}`));
   // 3. AA出品票関連データを削除(aaPhotos・car-app自身のlistings/listingPhotos。点検シートには触れない)
-  await deleteAaDataForVehicle(v.vin,id);
+  await deleteAaDataForVehicle(v.vin,id,true);
   // 3.5 代車・レンタカー登録が残っていれば解除(stockId参照先消失による表示崩れ防止)
   const unlinkedCar=await unlinkCarsForStockId(id);
   // 4. ローカル更新
@@ -2694,7 +2792,7 @@ async function archiveMultiple(ids){
   (unlinkedResults[0]||[]).forEach(([id,car])=>{unlinkedByStockId[id]=car;});
   ids.forEach(id=>{const v=stockArchive[id];if(v)newsItems.push([v.vin, `${v.name}${v.color?toFullWidth(v.color):''}が納車完了しました${unlinkedByStockId[id]?'(代車・レンタカー登録も解除しました)':''}`]);});
   // AA出品票関連データを削除(aaPhotos・car-app自身のlistings/listingPhotos。点検シートには触れない)
-  await Promise.all(vins.map(([vin,id])=>deleteAaDataForVehicle(vin,id)));
+  await Promise.all(vins.map(([vin,id])=>deleteAaDataForVehicle(vin,id,true)));
   // News：1台ごとに個別記録
   await Promise.all(newsItems.map(([vin,msg])=>logNews(vin,msg)));
   setSyncSt('● 同期済み','ok');
@@ -2716,10 +2814,12 @@ window.restoreFromArchive=async function(id){
   renderArchiveModal();
   renderStock();
 };
+let archiveLoaded=false; // stockArchiveを全件取得済みか(今回の起動中にアーカイブした分だけ入っている状態と区別する)
 async function fetchArchive(){
   try{
     const snap=await get(ref(db,'stockArchive'));
     stockArchive=snap.val()||{};
+    archiveLoaded=true;
   }catch(e){
     stockArchive={};
   }
@@ -2758,7 +2858,8 @@ function renderArchiveModal(){
       </label>
     </div>
     ${filtered.length?filtered.map(v=>{
-      const hasInsp=Object.values(inspections).some(i=>i.vehicleId===v.id);
+      const inspList=Object.values(inspections).filter(i=>i.vehicleId===v.id).sort((a,b)=>(b.addedAt||0)-(a.addedAt||0));
+      const hasInsp=inspList.length>0;
       const ownAaCount=Object.values(listings).filter(l=>l.vehicleId===v.id).length;
       const totalAa=ownAaCount+(aaPhotoCounts[v.vin]||0);
       const chk=checkedArchiveIds.has(v.id)?'checked':'';
@@ -2771,15 +2872,17 @@ function renderArchiveModal(){
           <div style="font-size:11px;color:var(--text3);margin-top:2px">${v.vin||''}</div>
           <div style="font-size:11px;color:var(--text3)">仕入：${v.date||'-'} / アーカイブ：${v.archivedAt?new Date(v.archivedAt).toLocaleDateString('ja-JP',{month:'2-digit',day:'2-digit'}):'-'}</div>
           <div style="display:flex;gap:4px;margin-top:6px">
-            <span class="badge ${hasInsp?'b-insp-ok':'b-insp-skip'}" style="font-size:10px">📋点検シート${hasInsp?'あり':'なし'}</span>
+            <span class="badge ${hasInsp?'b-insp-ok':'b-insp-skip'}" style="font-size:10px">📋点検シート${hasInsp?inspList.length+'件':'なし'}</span>
             <span class="badge ${totalAa?'b-ad':'b-insp-skip'}" style="font-size:10px">🖼AA出品票${totalAa}枚</span>
           </div>
+          ${(hasInsp||aaPhotoCounts[v.vin])?`<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px">${(aaPhotoCounts[v.vin]||0)>0?`<button class="btn btn-xs btn-gray" onclick="openAaViewerByVin(decodeURIComponent('${encodeURIComponent(v.vin||'')}'))">🖼 AA出品票</button>`:''}${inspList.map(i=>`<button class="btn btn-xs btn-gray" onclick="viewPhotoById('${i.id}')">🖼 点検 ${i.date||''}</button>`).join('')}</div>`:''}
           <button class="btn btn-sm btn-gray" style="margin-top:8px;width:100%" onclick="restoreFromArchive('${v.id}')">↩ 在庫に戻す</button>
         </div>
       </div>
     </div>`;}).join(''):'<p style="text-align:center;color:var(--text3);padding:10px 0">該当なし</p>'}
     <div id="archive-bulk-bar" style="display:${checkedArchiveIds.size?'flex':'none'};gap:6px;margin-top:4px">
       <button class="btn btn-sm btn-orange" style="flex:1" onclick="bulkDeleteAaFromArchive()">🖼 AA画像削除(${checkedArchiveIds.size})</button>
+      <button class="btn btn-sm btn-orange" style="flex:1" onclick="bulkDeleteInspFromArchive()">📋 点検シート削除(${checkedArchiveIds.size})</button>
       <button class="btn btn-sm btn-danger" style="flex:1" onclick="bulkFullDeleteFromArchive()">🗑 完全削除(${checkedArchiveIds.size})</button>
     </div>
     <button class="btn" style="width:100%;margin-top:4px" onclick="closeModal('modal-action')">閉じる</button>`;
@@ -2810,6 +2913,25 @@ window.bulkDeleteAaFromArchive=async function(){
   setSyncSt('● 同期済み','ok');
   renderArchiveModal();
 };
+// アーカイブ一括操作：選択車両の点検シート(inspections・inspectionPhotos)だけを削除。アーカイブ記録・AA画像には触れない。
+window.bulkDeleteInspFromArchive=async function(){
+  const ids=new Set(Array.from(checkedArchiveIds).filter(id=>stockArchive[id]));
+  if(!ids.size)return;
+  const targets=Object.values(inspections).filter(i=>ids.has(i.vehicleId));
+  if(!targets.length){alert('選択した車両に点検シートはありません');return;}
+  if(!confirm(`選択した${ids.size}台の点検シート(${targets.length}件・写真を含む)を削除します。取り消せません。アーカイブ記録・AA画像は残ります。よろしいですか？`))return;
+  showLoading('点検シートを削除中...');
+  try{
+    for(const i of targets){
+      await dbDel(`inspections/${i.id}`);
+      await dbDel(`inspectionPhotos/${i.id}`);
+    }
+  }catch(err){alert('削除に失敗しました: '+err.message);}
+  checkedArchiveIds.clear();
+  hideLoading();
+  setSyncSt('● 同期済み','ok');
+  renderArchiveModal();
+};
 // アーカイブ一括操作：選択車両のアーカイブ記録自体を完全に削除(一覧から消える・取り消し不可)。
 // AA出品票関連データも合わせて削除するが、点検シートには一切触れない。
 window.bulkFullDeleteFromArchive=async function(){
@@ -2825,7 +2947,7 @@ window.bulkFullDeleteFromArchive=async function(){
   setSyncSt('● 同期済み','ok');
   renderArchiveModal();
 };
-// ヘッダー長押し3秒でアーカイブボタン表示
+// ヘッダー長押し2秒でアーカイブ画面を開く
 (function(){
   let timer=null;
   const hdr=document.querySelector('.header-title');
@@ -2835,7 +2957,7 @@ window.bulkFullDeleteFromArchive=async function(){
       await fetchArchive();
       renderArchiveModal();
       openModal('modal-action');
-    },3000);
+    },2000);
   },{passive:true});
   hdr.addEventListener('touchend',()=>clearTimeout(timer),{passive:true});
   hdr.addEventListener('touchmove',()=>clearTimeout(timer),{passive:true});
@@ -2845,7 +2967,7 @@ window.bulkFullDeleteFromArchive=async function(){
       await fetchArchive();
       renderArchiveModal();
       openModal('modal-action');
-    },3000);
+    },2000);
   });
   hdr.addEventListener('mouseup',()=>clearTimeout(timer));
   hdr.addEventListener('mouseleave',()=>clearTimeout(timer));
