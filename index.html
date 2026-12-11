@@ -256,6 +256,30 @@
     /* コンテンツ横幅制限 */
     .content{max-width:1400px;margin:0 auto;width:100%;padding:16px 20px}
   }
+  /* ===== タスク ===== */
+  .task-wrap{max-width:900px;margin:0 auto;width:100%}
+  .task-bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+  .task-chip{min-width:44px}
+  .task-chip.active{background:var(--accent);border-color:var(--accent);color:#000}
+  .task-pc{display:none}
+  .task-card{--tc:var(--amber);display:flex;align-items:center;gap:10px;background:var(--surface);border:2px solid var(--tc);border-left-width:10px;border-radius:var(--radius);padding:10px;margin-bottom:10px;animation:task-pulse 1.5s infinite}
+  .task-card.pri-high{--tc:#FF3040}
+  .task-card.pri-mid{--tc:#FFD600}
+  .task-card.pri-low{--tc:#2E9BFF}
+  @keyframes task-pulse{0%,100%{box-shadow:0 0 0 0 transparent}50%{box-shadow:0 0 12px 2px var(--tc)}}
+  .task-card.done{animation:none;border-color:var(--border2);opacity:.5}
+  .task-card.done .task-title{text-decoration:line-through}
+  .task-card.dragging{opacity:.3;animation:none}
+  .task-main{flex:1;min-width:0}
+  .task-title{font-size:15px;font-weight:700;white-space:pre-wrap;word-break:break-word}
+  .task-meta{display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-top:5px;font-size:11px;color:var(--text2);font-weight:700}
+  .task-who{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;border:1.5px solid var(--text2);color:var(--text);font-size:11px}
+  .task-grip{display:none;color:var(--text3);font-size:18px;cursor:grab;user-select:none}
+  @media(min-width:1000px){
+    .task-pc{display:inline-flex}
+    .task-grip{display:block}
+    .task-card{padding:14px 16px}
+  }
   /* iPhone Safariは16px未満の入力欄をタップすると画面を自動拡大する。タッチ端末だけ16px以上にして防ぐ(ピンチ拡大は許可したまま) */
   @media (pointer:coarse){
     input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]),select,textarea{font-size:16px !important}
@@ -277,7 +301,7 @@
     <div class="header-inner">
     <div style="flex-shrink:0">
       <div class="header-title">🚗 ciel autoworks</div>
-      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v2.01</span></div>
+      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v2.02</span></div>
     </div>
     <div class="tabs">
       <div class="tab" onclick="switchTab('loaner')">代車/レンタ</div>
@@ -433,7 +457,15 @@
   <!-- Newsタブ -->
   <!-- タスクタブ -->
   <div id="tab-task" class="content hidden">
-    <p style="text-align:center;color:var(--text3);font-size:13px;padding:30px 0">タスク機能は準備中です</p>
+    <div class="task-wrap">
+      <div class="task-bar">
+        <div class="task-bar" id="task-filter" style="margin:0"></div>
+        <span style="flex:1"></span>
+        <button class="btn btn-sm btn-gray" onclick="openTaskArchive()">📁 過去の作業</button>
+        <button class="btn btn-sm btn-primary task-pc" onclick="openTaskEdit()">＋ タスク追加</button>
+      </div>
+      <div id="task-list"></div>
+    </div>
   </div>
 
   <div id="tab-news" class="content hidden">
@@ -556,6 +588,41 @@
     <button class="btn" style="width:100%;margin-top:12px" onclick="closeModal('modal-dmaint')">閉じる</button>
   </div>
 </div>
+<div class="modal-wrap" id="modal-task">
+  <div class="modal-box"><div class="modal-handle"></div>
+    <p class="modal-title" id="task-modal-title">タスク追加</p>
+    <p class="lbl">内容</p>
+    <textarea id="task-title-input" rows="3"></textarea>
+    <p class="lbl">重要度</p>
+    <select id="task-priority-input">
+      <option value="high">高(赤)</option>
+      <option value="mid">中(黄)</option>
+      <option value="low">低(青)</option>
+    </select>
+    <p class="lbl">担当(複数選択可)</p>
+    <div style="display:flex;gap:16px">
+      <label style="display:flex;gap:5px;align-items:center"><input type="checkbox" class="task-who-input" value="O">O</label>
+      <label style="display:flex;gap:5px;align-items:center"><input type="checkbox" class="task-who-input" value="T">T</label>
+      <label style="display:flex;gap:5px;align-items:center"><input type="checkbox" class="task-who-input" value="I">I</label>
+      <label style="display:flex;gap:5px;align-items:center"><input type="checkbox" class="task-who-input" value="S">S</label>
+    </div>
+    <p class="lbl">期限(空欄可)</p>
+    <input type="date" id="task-due-input" style="width:100%;padding:8px 10px;border:1px solid var(--border2);border-radius:var(--radius-sm);background:var(--surface2);color:var(--text);font-family:inherit;color-scheme:dark">
+    <div style="display:flex;gap:8px;margin-top:14px">
+      <button class="btn btn-danger" id="task-delete-btn" onclick="deleteTask()">削除</button>
+      <button class="btn" style="flex:1" onclick="closeModal('modal-task')">キャンセル</button>
+      <button class="btn btn-primary" style="flex:1" onclick="saveTask()">保存</button>
+    </div>
+  </div>
+</div>
+<div class="modal-wrap" id="modal-task-archive">
+  <div class="modal-box"><div class="modal-handle"></div>
+    <p class="modal-title">📁 過去の作業</p>
+    <div id="task-archive-list" style="max-height:60vh;overflow-y:auto"></div>
+    <button class="btn" style="width:100%;margin-top:12px" onclick="closeModal('modal-task-archive')">閉じる</button>
+  </div>
+</div>
+
 <!-- 画像拡大表示 -->
 <div class="full-wrap" id="full-img">
   <div class="full-img-header">
@@ -904,6 +971,18 @@ function startListeners(){
       setSyncSt('● 再接続中...','connecting');
     }
   });
+  // タスクだけは常時購読(件数が少なく軽い)。PCで追加・並べ替えた内容がスマホにも🔄なしで反映される
+  onValue(ref(db,'tasks'),snap=>{
+    tasks=snap.val()||{};taskError='';
+    renderTasks();
+  },err=>{
+    console.error('tasks listen error:',err);
+    taskError='タスクを読み込めません(Firebaseの権限設定を確認してください)';
+    renderTasks();
+  });
+  // 日付が変わったら前日の完了分を隠すため、表示し直す
+  setInterval(renderTasks,60000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)renderTasks();});
   // 起動時はfetchAllを直接実行（接続状態に依存しない）
   fetchAll();
 }
@@ -1010,6 +1089,137 @@ window.deleteNewsItem=async function(id){
   renderNews();
 };
 
+// ===== タスク =====
+// tasks/{id}={id,title,priority:'high'|'mid'|'low',assignees:{O,T,I,S},due:'YYYY-MM-DD',order,done,doneAt,createdAt}
+const TASK_MEMBERS=['O','T','I','S']; // OKUTO / TANABE / IMAI / SATOKEN
+let tasks={},taskError='',taskFilter=localStorage.getItem('taskFilter')||'',editingTaskId=null,draggingTaskId=null;
+const taskDay=ts=>new Date(ts).toLocaleDateString('sv-SE'); // 端末の現地日付 YYYY-MM-DD
+const taskIsPc=()=>window.matchMedia('(min-width:1000px)').matches;
+const taskMatches=t=>!taskFilter||!!t.assignees?.[taskFilter];
+// 未完了と「今日完了した分」だけを一覧に出す
+function visibleTasks(){
+  const today=taskDay(Date.now());
+  return Object.values(tasks)
+    .filter(t=>t.title&&(!t.done||taskDay(t.doneAt)===today)&&taskMatches(t))
+    .sort((a,b)=>(a.order||0)-(b.order||0));
+}
+function taskCardHtml(t){
+  const today=taskDay(Date.now());
+  const who=TASK_MEMBERS.filter(m=>t.assignees?.[m]).map(m=>`<span class="task-who">${m}</span>`).join('');
+  const due=t.due?`<span style="${!t.done&&t.due<=today?'color:#FF3040':''}">期限 ${+t.due.slice(5,7)}/${+t.due.slice(8,10)}</span>`:'';
+  return `<div class="task-card pri-${t.priority||'mid'}${t.done?' done':''}" data-id="${t.id}">
+    <span class="task-grip" title="ドラッグで並べ替え">≡</span>
+    <div class="task-main">
+      <div class="task-title">${escHtml(t.title)}</div>
+      <div class="task-meta">${who}${due}</div>
+    </div>
+    <button class="btn btn-sm btn-gray task-pc" onclick="openTaskEdit('${t.id}')">編集</button>
+    <button class="btn ${t.done?'btn-gray':'btn-success'}" onclick="toggleTaskDone('${t.id}')">${t.done?'戻す':'完了'}</button>
+  </div>`;
+}
+function renderTasks(){
+  const el=document.getElementById('task-list');
+  if(!el||draggingTaskId)return; // ドラッグ中は描き直さない
+  document.getElementById('task-filter').innerHTML=['',...TASK_MEMBERS].map(m=>
+    `<button class="btn btn-sm task-chip${taskFilter===m?' active':''}" onclick="setTaskFilter('${m}')">${m||'全員'}</button>`).join('');
+  const list=visibleTasks();
+  const msg=text=>`<p style="text-align:center;color:var(--text3);font-size:13px;padding:30px 0">${text}</p>`;
+  el.innerHTML=taskError?msg(taskError):list.length?list.map(taskCardHtml).join(''):msg('タスクはありません');
+  if(taskIsPc())el.querySelectorAll('.task-card').forEach(setupTaskDrag);
+  if(document.getElementById('modal-task-archive').classList.contains('open'))renderTaskArchive();
+}
+function setupTaskDrag(card){
+  card.draggable=true;
+  card.addEventListener('dragstart',e=>{
+    draggingTaskId=card.dataset.id;
+    e.dataTransfer.effectAllowed='move';
+    e.dataTransfer.setData('text/plain',card.dataset.id);
+    card.classList.add('dragging');
+  });
+  card.addEventListener('dragover',e=>{
+    if(!draggingTaskId)return;
+    e.preventDefault();
+    const list=card.parentNode,moving=list.querySelector('.task-card.dragging');
+    if(!moving||moving===card)return;
+    const r=card.getBoundingClientRect();
+    list.insertBefore(moving,e.clientY<r.top+r.height/2?card:card.nextSibling);
+  });
+  card.addEventListener('drop',e=>e.preventDefault());
+  card.addEventListener('dragend',()=>{
+    const ids=[...card.parentNode.querySelectorAll('.task-card')].map(c=>c.dataset.id);
+    draggingTaskId=null;
+    saveTaskOrder(ids);
+  });
+}
+// 表示中のカードが持つ順番の値を、新しい並びに配り直す(絞り込み中でも、他の担当のカードの位置は変わらない)
+async function saveTaskOrder(ids){
+  const slots=ids.map(id=>tasks[id]?.order||0).sort((a,b)=>a-b);
+  const writes={};
+  ids.forEach((id,i)=>{if(tasks[id]&&tasks[id].order!==slots[i])writes[`tasks/${id}/order`]=slots[i];});
+  if(Object.keys(writes).length)await taskWrite(()=>update(ref(db),writes));
+  renderTasks();
+}
+async function taskWrite(fn){
+  try{await fn();return true;}
+  catch(err){console.error('task write error:',err);alert('タスクを保存できませんでした。通信状態かFirebaseの権限設定を確認してください。');return false;}
+}
+window.setTaskFilter=function(m){
+  taskFilter=m;localStorage.setItem('taskFilter',m);renderTasks();
+};
+window.openTaskEdit=function(id){
+  editingTaskId=id||null;
+  const t=tasks[id]||{};
+  document.getElementById('task-modal-title').textContent=id?'タスク編集':'タスク追加';
+  document.getElementById('task-title-input').value=t.title||'';
+  document.getElementById('task-priority-input').value=t.priority||'mid';
+  document.getElementById('task-due-input').value=t.due||'';
+  document.querySelectorAll('.task-who-input').forEach(c=>{c.checked=id?!!t.assignees?.[c.value]:c.value===taskFilter;});
+  document.getElementById('task-delete-btn').style.display=id?'':'none';
+  openModal('modal-task');
+};
+window.saveTask=async function(){
+  const title=document.getElementById('task-title-input').value.trim();
+  if(!title){alert('内容を入力してください');return;}
+  const assignees={};
+  document.querySelectorAll('.task-who-input:checked').forEach(c=>{assignees[c.value]=true;});
+  const data={title,priority:document.getElementById('task-priority-input').value,assignees,due:document.getElementById('task-due-input').value||null};
+  const id=editingTaskId||'t'+uid();
+  if(!editingTaskId){
+    const maxOrder=Object.values(tasks).reduce((m,t)=>Math.max(m,t.order||0),0);
+    Object.assign(data,{id,order:maxOrder+1,done:false,createdAt:nowTs()});
+  }
+  closeModal('modal-task');
+  await taskWrite(()=>update(ref(db,`tasks/${id}`),data));
+};
+window.deleteTask=async function(){
+  if(!editingTaskId||!confirm('このタスクを削除しますか？(過去の作業にも残りません)'))return;
+  closeModal('modal-task');
+  await taskWrite(()=>remove(ref(db,`tasks/${editingTaskId}`)));
+};
+window.toggleTaskDone=async function(id){
+  const t=tasks[id];if(!t)return;
+  const done=!t.done;
+  await taskWrite(()=>update(ref(db,`tasks/${id}`),{done,doneAt:done?nowTs():null}));
+};
+// 過去の作業: 前日までに完了したタスクを、完了日の新しい順に表示(担当の絞り込みも反映)
+function renderTaskArchive(){
+  const today=taskDay(Date.now());
+  const list=Object.values(tasks)
+    .filter(t=>t.title&&t.done&&taskDay(t.doneAt)!==today&&taskMatches(t))
+    .sort((a,b)=>(b.doneAt||0)-(a.doneAt||0));
+  let last='';
+  document.getElementById('task-archive-list').innerHTML=list.length?list.map(t=>{
+    const day=taskDay(t.doneAt);
+    const head=day!==last?`<p class="section-header" style="margin-top:10px">${day.replace(/-/g,'/')} 完了</p>`:'';
+    last=day;
+    return head+taskCardHtml(t);
+  }).join(''):'<p style="text-align:center;color:var(--text3);font-size:13px;padding:20px 0">過去の作業はありません</p>';
+}
+window.openTaskArchive=function(){
+  renderTaskArchive();
+  openModal('modal-task-archive');
+};
+
 window.switchTab=function(tab){
   ['loaner','stock','inspection','task','news'].forEach(t=>document.getElementById('tab-'+t).classList.toggle('hidden',t!==tab));
   // Newsはタブではなくヘッダーのボタン。表示中は下線を付ける
@@ -1023,6 +1233,7 @@ window.switchTab=function(tab){
   if(tab==='loaner')renderLoaner();
   if(tab==='inspection')renderInspections();
   if(tab==='news')renderNews();
+  if(tab==='task')renderTasks();
 };
 window.openModal =id=>document.getElementById(id).classList.add('open');
 window.closeModal=id=>document.getElementById(id).classList.remove('open');
