@@ -271,6 +271,7 @@
   .task-card.done .task-title{text-decoration:line-through}
   .task-card.dragging{opacity:.3;animation:none}
   .task-main{flex:1;min-width:0}
+  .task-card{cursor:pointer}
   .task-title{font-size:15px;font-weight:700;white-space:pre-wrap;word-break:break-word}
   .task-meta{display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-top:5px;font-size:11px;color:var(--text2);font-weight:700}
   .task-who{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;border:1.5px solid var(--text2);color:var(--text);font-size:11px}
@@ -310,7 +311,7 @@
     <div class="header-inner">
     <div style="flex-shrink:0">
       <div class="header-title">🚗 ciel autoworks</div>
-      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v2.07</span></div>
+      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v2.08</span></div>
     </div>
     <div class="tabs">
       <div class="tab" onclick="switchTab('loaner')">代車/レンタ</div>
@@ -1205,18 +1206,22 @@ function taskCarHtml(t){
   const v=stock[t.stockId];
   return `<span class="task-car" onclick="openTaskCar('${t.stockId}')">🚗 ${escHtml(v?taskCarName(v):t.vehicleName||'')}</span>`;
 }
+// カードの余白を押すと編集画面を開く(ボタン・文字・並べ替えのつまみは除く)
+window.onTaskCardClick=function(e,id){
+  if(e.target.closest('button,.task-grip,.task-title span,.task-meta span'))return;
+  openTaskEdit(id);
+};
 function taskCardHtml(t){
   const today=taskDay(Date.now());
   const who=TASK_MEMBERS.filter(m=>t.assignees?.[m]).map(m=>`<span class="task-who">${m}</span>`).join('');
   const due=t.due?`<span style="${!t.done&&t.due<=today?'color:#FF3040':''}">期限 ${+t.due.slice(5,7)}/${+t.due.slice(8,10)}</span>`:'';
-  return `<div class="task-card pri-${t.priority||'mid'}${t.done?' done':''}" data-id="${t.id}">
+  return `<div class="task-card pri-${t.priority||'mid'}${t.done?' done':''}" data-id="${t.id}" onclick="onTaskCardClick(event,'${t.id}')">
     <span class="task-grip" title="ドラッグで並べ替え">≡</span>
     <div class="task-main">
-      <div class="task-title">${escHtml(t.title)}</div>
+      <div class="task-title"><span>${escHtml(t.title)}</span></div>
       <div class="task-meta">${who}${due}${taskCarHtml(t)}</div>
       ${taskStepsHtml(t)}
     </div>
-    <button class="btn btn-sm btn-gray task-pc" onclick="openTaskEdit('${t.id}')">編集</button>
     <button class="btn ${t.done?'btn-gray':'btn-success'}" onclick="toggleTaskDone('${t.id}')">${t.done?'戻す':'完了'}</button>
   </div>`;
 }
