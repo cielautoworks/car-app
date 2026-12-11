@@ -274,6 +274,9 @@
   .task-title{font-size:15px;font-weight:700;white-space:pre-wrap;word-break:break-word}
   .task-meta{display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-top:5px;font-size:11px;color:var(--text2);font-weight:700}
   .task-who{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;border:1.5px solid var(--text2);color:var(--text);font-size:11px}
+  .task-steps{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .task-step{border-color:var(--tc);color:var(--tc);animation:pulse 1s infinite}
+  .task-step.off{border-color:var(--border2);color:var(--text3);background:var(--surface3);opacity:.45;animation:none}
   .task-grip{display:none;color:var(--text3);font-size:18px;cursor:grab;user-select:none}
   @media(min-width:1000px){
     .task-pc{display:inline-flex}
@@ -301,7 +304,7 @@
     <div class="header-inner">
     <div style="flex-shrink:0">
       <div class="header-title">🚗 ciel autoworks</div>
-      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v2.02</span></div>
+      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v2.03</span></div>
     </div>
     <div class="tabs">
       <div class="tab" onclick="switchTab('loaner')">代車/レンタ</div>
@@ -605,6 +608,12 @@
       <label style="display:flex;gap:5px;align-items:center"><input type="checkbox" class="task-who-input" value="T">T</label>
       <label style="display:flex;gap:5px;align-items:center"><input type="checkbox" class="task-who-input" value="I">I</label>
       <label style="display:flex;gap:5px;align-items:center"><input type="checkbox" class="task-who-input" value="S">S</label>
+    </div>
+    <p class="lbl">工程ボタン(必要なものだけ選択)</p>
+    <div id="task-step-edit" style="display:flex;gap:6px 16px;flex-wrap:wrap"></div>
+    <div style="display:flex;gap:6px;margin-top:8px">
+      <input type="text" id="task-step-new" placeholder="自由入力でボタンを追加" style="flex:1">
+      <button type="button" class="btn btn-sm" onclick="addTaskStep()">追加</button>
     </div>
     <p class="lbl">期限(空欄可)</p>
     <input type="date" id="task-due-input" style="width:100%;padding:8px 10px;border:1px solid var(--border2);border-radius:var(--radius-sm);background:var(--surface2);color:var(--text);font-family:inherit;color-scheme:dark">
@@ -1090,7 +1099,10 @@ window.deleteNewsItem=async function(id){
 };
 
 // ===== タスク =====
-// tasks/{id}={id,title,priority:'high'|'mid'|'low',assignees:{O,T,I,S},due:'YYYY-MM-DD',order,done,doneAt,createdAt}
+// tasks/{id}={id,title,priority:'high'|'mid'|'low',assignees:{O,T,I,S},steps:{key:{label,done}},due:'YYYY-MM-DD',order,done,doneAt,createdAt}
+// 工程ボタン(steps): 未了は点滅、タップで消灯。カードの「完了」中は全工程を完了表示にする(保存値は変えないので「戻す」で元の状態に戻る)
+const TASK_STEP_DEFAULTS={a1:'清掃',a2:'書類',a3:'検査'}; // キー順=表示順(自由入力は 'b'+時刻)
+let editingSteps={}; // 編集中の工程 {key:{label,done,on}}
 const TASK_MEMBERS=['O','T','I','S']; // OKUTO / TANABE / IMAI / SATOKEN
 let tasks={},taskError='',taskFilter=localStorage.getItem('taskFilter')||'',editingTaskId=null,draggingTaskId=null;
 const taskDay=ts=>new Date(ts).toLocaleDateString('sv-SE'); // 端末の現地日付 YYYY-MM-DD
@@ -1103,6 +1115,31 @@ function visibleTasks(){
     .filter(t=>t.title&&(!t.done||taskDay(t.doneAt)===today)&&taskMatches(t))
     .sort((a,b)=>(a.order||0)-(b.order||0));
 }
+function taskStepsHtml(t){
+  const keys=Object.keys(t.steps||{}).filter(k=>t.steps[k]?.label).sort();
+  if(!keys.length)return '';
+  return `<div class="task-steps">${keys.map(k=>{
+    const st=t.steps[k],off=t.done||st.done;
+    return `<button type="button" class="btn btn-sm task-step${off?' off':''}"${t.done?' disabled':''} onclick="toggleTaskStep('${t.id}','${k}')">${off?'✓ ':''}${escHtml(st.label)}</button>`;
+  }).join('')}</div>`;
+}
+function renderTaskStepEdit(){
+  document.getElementById('task-step-edit').innerHTML=Object.keys(editingSteps).sort().map(k=>
+    `<label style="display:flex;gap:5px;align-items:center"><input type="checkbox" ${editingSteps[k].on?'checked':''} onchange="setTaskStepOn('${k}',this.checked)">${escHtml(editingSteps[k].label)}</label>`).join('');
+}
+window.setTaskStepOn=function(k,on){editingSteps[k].on=on;};
+window.addTaskStep=function(){
+  const input=document.getElementById('task-step-new');
+  const label=input.value.trim();if(!label)return;
+  const same=Object.values(editingSteps).find(st=>st.label===label);
+  if(same)same.on=true;else editingSteps['b'+Date.now()]={label,done:false,on:true};
+  input.value='';
+  renderTaskStepEdit();
+};
+window.toggleTaskStep=async function(id,key){
+  const t=tasks[id],st=t?.steps?.[key];if(!st||t.done)return;
+  await taskWrite(()=>update(ref(db,`tasks/${id}/steps/${key}`),{done:!st.done}));
+};
 function taskCardHtml(t){
   const today=taskDay(Date.now());
   const who=TASK_MEMBERS.filter(m=>t.assignees?.[m]).map(m=>`<span class="task-who">${m}</span>`).join('');
@@ -1112,6 +1149,7 @@ function taskCardHtml(t){
     <div class="task-main">
       <div class="task-title">${escHtml(t.title)}</div>
       <div class="task-meta">${who}${due}</div>
+      ${taskStepsHtml(t)}
     </div>
     <button class="btn btn-sm btn-gray task-pc" onclick="openTaskEdit('${t.id}')">編集</button>
     <button class="btn ${t.done?'btn-gray':'btn-success'}" onclick="toggleTaskDone('${t.id}')">${t.done?'戻す':'完了'}</button>
@@ -1174,6 +1212,11 @@ window.openTaskEdit=function(id){
   document.getElementById('task-priority-input').value=t.priority||'mid';
   document.getElementById('task-due-input').value=t.due||'';
   document.querySelectorAll('.task-who-input').forEach(c=>{c.checked=id?!!t.assignees?.[c.value]:c.value===taskFilter;});
+  editingSteps={};
+  for(const [k,label] of Object.entries(TASK_STEP_DEFAULTS))editingSteps[k]={label,done:false,on:false};
+  for(const [k,st] of Object.entries(t.steps||{}))editingSteps[k]={label:st.label,done:!!st.done,on:true};
+  document.getElementById('task-step-new').value='';
+  renderTaskStepEdit();
   document.getElementById('task-delete-btn').style.display=id?'':'none';
   openModal('modal-task');
 };
@@ -1183,6 +1226,12 @@ window.saveTask=async function(){
   const assignees={};
   document.querySelectorAll('.task-who-input:checked').forEach(c=>{assignees[c.value]=true;});
   const data={title,priority:document.getElementById('task-priority-input').value,assignees,due:document.getElementById('task-due-input').value||null};
+  addTaskStep(); // 入力欄に残っている工程名も追加する
+  // 編集中に他の端末で押された完了状態は、保存時点の最新を引き継ぐ
+  const current=tasks[editingTaskId]?.steps||{};
+  const steps={};
+  for(const [k,st] of Object.entries(editingSteps))if(st.on)steps[k]={label:st.label,done:current[k]?!!current[k].done:st.done};
+  data.steps=Object.keys(steps).length?steps:null;
   const id=editingTaskId||'t'+uid();
   if(!editingTaskId){
     const maxOrder=Object.values(tasks).reduce((m,t)=>Math.max(m,t.order||0),0);
