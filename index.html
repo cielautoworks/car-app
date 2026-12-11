@@ -277,11 +277,15 @@
   .task-steps{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
   .task-step{border-color:var(--tc);color:var(--tc);animation:pulse 1s infinite}
   .task-step.off{border-color:var(--border2);color:var(--text3);background:var(--surface3);opacity:.45;animation:none}
+  .task-car{cursor:pointer;color:var(--cyan);border:1px solid var(--cyan);border-radius:20px;padding:2px 8px}
+  .action-btn-task{background:var(--neo-bg);border-color:var(--accent);color:var(--accent);animation:pulse 1s infinite}
+  #modal-task{z-index:210} /* 車両別・過去の作業の画面から開いても手前に出す */
   .task-grip{display:none;color:var(--text3);font-size:18px;cursor:grab;user-select:none}
   @media(min-width:1000px){
     .task-pc{display:inline-flex}
     .task-grip{display:block}
     .task-card{padding:14px 16px}
+    .modal-box .task-grip{display:none}
   }
   /* iPhone Safariは16px未満の入力欄をタップすると画面を自動拡大する。タッチ端末だけ16px以上にして防ぐ(ピンチ拡大は許可したまま) */
   @media (pointer:coarse){
@@ -304,7 +308,7 @@
     <div class="header-inner">
     <div style="flex-shrink:0">
       <div class="header-title">🚗 ciel autoworks</div>
-      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v2.03</span></div>
+      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v2.04</span></div>
     </div>
     <div class="tabs">
       <div class="tab" onclick="switchTab('loaner')">代車/レンタ</div>
@@ -584,11 +588,18 @@
     <div id="dmaint-list" style="display:flex;flex-wrap:wrap;gap:8px"></div>
     <p class="lbl" style="margin-top:14px">項目を追加</p>
     <div style="display:flex;gap:6px">
-      <input type="text" id="dmaint-new" maxlength="30" placeholder="例：タイヤ交換、ナンバー枠" style="flex:1;margin-bottom:0" onkeydown="if(event.key==='Enter'){event.preventDefault();addDmaintItem();}">
+      <input type="text" id="dmaint-new" maxlength="30" placeholder="例：タイヤ交換、ナンバー枠" style="flex:1;margin-bottom:0" onkeydown="if(event.key==='Enter'&&!event.isComposing&&event.keyCode!==229){event.preventDefault();addDmaintItem();}">
       <button class="btn btn-primary btn-sm" onclick="addDmaintItem()">追加</button>
     </div>
     <p style="font-size:10px;color:var(--text3);margin-top:6px">※点灯中の項目をタップすると完了(消灯)。全部消灯すると「納車整備」ボタンも消灯します。</p>
     <button class="btn" style="width:100%;margin-top:12px" onclick="closeModal('modal-dmaint')">閉じる</button>
+  </div>
+</div>
+<div class="modal-wrap" id="modal-vtask">
+  <div class="modal-box"><div class="modal-handle"></div>
+    <p class="modal-title" id="vtask-title">タスク</p>
+    <div id="vtask-list" style="max-height:60vh;overflow-y:auto;padding:4px"></div>
+    <button class="btn" style="width:100%;margin-top:12px" onclick="closeModal('modal-vtask')">閉じる</button>
   </div>
 </div>
 <div class="modal-wrap" id="modal-task">
@@ -612,9 +623,12 @@
     <p class="lbl">工程ボタン(必要なものだけ選択)</p>
     <div id="task-step-edit" style="display:flex;gap:6px 16px;flex-wrap:wrap"></div>
     <div style="display:flex;gap:6px;margin-top:8px">
-      <input type="text" id="task-step-new" placeholder="自由入力でボタンを追加" style="flex:1">
+      <input type="text" id="task-step-new" placeholder="自由入力でボタンを追加" style="flex:1" onkeydown="if(event.key==='Enter'&&!event.isComposing&&event.keyCode!==229){event.preventDefault();addTaskStep();}">
       <button type="button" class="btn btn-sm" onclick="addTaskStep()">追加</button>
     </div>
+    <p class="lbl">車両の紐づけ(空欄可)</p>
+    <input type="text" id="task-car-search" placeholder="型式・車名・色・登録番号で絞り込み" style="margin-bottom:6px" oninput="renderTaskCarOptions()">
+    <select id="task-car-input"></select>
     <p class="lbl">期限(空欄可)</p>
     <input type="date" id="task-due-input" style="width:100%;padding:8px 10px;border:1px solid var(--border2);border-radius:var(--radius-sm);background:var(--surface2);color:var(--text);font-family:inherit;color-scheme:dark">
     <div style="display:flex;gap:8px;margin-top:14px">
@@ -984,6 +998,9 @@ function startListeners(){
   onValue(ref(db,'tasks'),snap=>{
     tasks=snap.val()||{};taskError='';
     renderTasks();
+    // 車両ごとの未完了タスク数が変わった時だけ、販売車の一覧も描き直す(入力中のカードを無駄に作り直さない)
+    const sig=Object.values(tasks).filter(t=>t.stockId&&!t.done).map(t=>t.stockId).sort().join();
+    if(sig!==taskCarSig){taskCarSig=sig;if(ready)renderStock();}
   },err=>{
     console.error('tasks listen error:',err);
     taskError='タスクを読み込めません(Firebaseの権限設定を確認してください)';
@@ -1103,6 +1120,44 @@ window.deleteNewsItem=async function(id){
 // 工程ボタン(steps): 未了は点滅、タップで消灯。カードの「完了」中は全工程を完了表示にする(保存値は変えないので「戻す」で元の状態に戻る)
 const TASK_STEP_DEFAULTS={a1:'清掃',a2:'書類',a3:'検査'}; // キー順=表示順(自由入力は 'b'+時刻)
 let editingSteps={}; // 編集中の工程 {key:{label,done,on}}
+// 車両の紐づけ: stockId=stockのキー、vehicleName=紐づけ時点の表示名(アーカイブ後も名前が出るように保存)
+let taskCarSig='',vtaskStockId=null,editingCarId='';
+const taskCarName=v=>[v.vin&&v.vin.includes('-')?v.vin.split('-')[0].slice(0,6):'',v.name||'不明',v.color?toFullWidth(v.color):''].filter(Boolean).join(' ');
+const openTasksOfCar=id=>Object.values(tasks).filter(t=>t.title&&t.stockId===id&&!t.done);
+window.renderTaskCarOptions=function(){
+  const sel=document.getElementById('task-car-input');
+  const q=normalizeQ(document.getElementById('task-car-search').value);
+  const current=sel.options.length?sel.value:editingCarId;
+  const opt=(id,label)=>`<option value="${id}">${escHtml(label)}</option>`;
+  const list=Object.values(stock).filter(v=>(v.status1||'undelivered')!=='delivered'
+    &&(v.id===current||normalizeQ(`${taskCarName(v)} ${v.vin||''} ${v.regNo||''}`).includes(q)));
+  const group=(label,arr)=>arr.length?`<optgroup label="${label}">${arr.map(v=>opt(v.id,taskCarName(v)+(v.regNo?` [${v.regNo}]`:''))).join('')}</optgroup>`:'';
+  const gone=current&&!stock[current]?opt(current,(tasks[editingTaskId]?.vehicleName||'')+'(在庫にありません)'):'';
+  sel.innerHTML=opt('','紐づけなし')+gone
+    +group('納車待ち',list.filter(v=>v.status1==='sold'))
+    +group('在庫車',list.filter(v=>v.status1!=='sold'));
+  sel.value=current||'';
+};
+function renderVehicleTasks(){
+  const today=taskDay(Date.now());
+  const list=Object.values(tasks)
+    .filter(t=>t.title&&t.stockId===vtaskStockId&&(!t.done||taskDay(t.doneAt)===today))
+    .sort((a,b)=>(a.order||0)-(b.order||0));
+  document.getElementById('vtask-list').innerHTML=list.map(taskCardHtml).join('')
+    ||'<p style="text-align:center;color:var(--text3);font-size:13px;padding:20px 0">タスクはありません</p>';
+}
+window.openVehicleTasks=function(e,id){
+  e.stopPropagation();
+  vtaskStockId=id;
+  document.getElementById('vtask-title').textContent=`${stock[id]?taskCarName(stock[id]):''} のタスク`;
+  renderVehicleTasks();
+  openModal('modal-vtask');
+};
+window.openTaskCar=function(id){
+  if(!stock[id])return;
+  closeModal('modal-vtask');closeModal('modal-task-archive');
+  openStockDetail(id);
+};
 const TASK_MEMBERS=['O','T','I','S']; // OKUTO / TANABE / IMAI / SATOKEN
 let tasks={},taskError='',taskFilter=localStorage.getItem('taskFilter')||'',editingTaskId=null,draggingTaskId=null;
 const taskDay=ts=>new Date(ts).toLocaleDateString('sv-SE'); // 端末の現地日付 YYYY-MM-DD
@@ -1140,6 +1195,11 @@ window.toggleTaskStep=async function(id,key){
   const t=tasks[id],st=t?.steps?.[key];if(!st||t.done)return;
   await taskWrite(()=>update(ref(db,`tasks/${id}/steps/${key}`),{done:!st.done}));
 };
+function taskCarHtml(t){
+  if(!t.stockId)return '';
+  const v=stock[t.stockId];
+  return `<span class="task-car" onclick="openTaskCar('${t.stockId}')">🚗 ${escHtml(v?taskCarName(v):t.vehicleName||'')}</span>`;
+}
 function taskCardHtml(t){
   const today=taskDay(Date.now());
   const who=TASK_MEMBERS.filter(m=>t.assignees?.[m]).map(m=>`<span class="task-who">${m}</span>`).join('');
@@ -1148,7 +1208,7 @@ function taskCardHtml(t){
     <span class="task-grip" title="ドラッグで並べ替え">≡</span>
     <div class="task-main">
       <div class="task-title">${escHtml(t.title)}</div>
-      <div class="task-meta">${who}${due}</div>
+      <div class="task-meta">${who}${due}${taskCarHtml(t)}</div>
       ${taskStepsHtml(t)}
     </div>
     <button class="btn btn-sm btn-gray task-pc" onclick="openTaskEdit('${t.id}')">編集</button>
@@ -1165,6 +1225,7 @@ function renderTasks(){
   el.innerHTML=taskError?msg(taskError):list.length?list.map(taskCardHtml).join(''):msg('タスクはありません');
   if(taskIsPc())el.querySelectorAll('.task-card').forEach(setupTaskDrag);
   if(document.getElementById('modal-task-archive').classList.contains('open'))renderTaskArchive();
+  if(document.getElementById('modal-vtask').classList.contains('open'))renderVehicleTasks();
 }
 function setupTaskDrag(card){
   card.draggable=true;
@@ -1217,6 +1278,10 @@ window.openTaskEdit=function(id){
   for(const [k,st] of Object.entries(t.steps||{}))editingSteps[k]={label:st.label,done:!!st.done,on:true};
   document.getElementById('task-step-new').value='';
   renderTaskStepEdit();
+  editingCarId=t.stockId||'';
+  document.getElementById('task-car-search').value='';
+  document.getElementById('task-car-input').innerHTML='';
+  renderTaskCarOptions();
   document.getElementById('task-delete-btn').style.display=id?'':'none';
   openModal('modal-task');
 };
@@ -1232,6 +1297,9 @@ window.saveTask=async function(){
   const steps={};
   for(const [k,st] of Object.entries(editingSteps))if(st.on)steps[k]={label:st.label,done:current[k]?!!current[k].done:st.done};
   data.steps=Object.keys(steps).length?steps:null;
+  const carId=document.getElementById('task-car-input').value;
+  data.stockId=carId||null;
+  data.vehicleName=carId?(stock[carId]?taskCarName(stock[carId]):tasks[editingTaskId]?.vehicleName||null):null;
   const id=editingTaskId||'t'+uid();
   if(!editingTaskId){
     const maxOrder=Object.values(tasks).reduce((m,t)=>Math.max(m,t.order||0),0);
@@ -1772,6 +1840,11 @@ window.renderStock=function(){
         ?`<button class="action-btn action-btn-parts" onclick="quickAction(event,'${v.id}','parts')">部品<br>注文</button>`
         :`<button class="action-btn action-btn-parts-off" onclick="quickAction(event,'${v.id}','parts')">部品<br>注文</button>`;
       btnsHtml+='</div>';
+    }
+    const carTaskCount=s1==='sold'?openTasksOfCar(v.id).length:0;
+    if(carTaskCount){
+      const btn=`<button class="action-btn action-btn-task" onclick="openVehicleTasks(event,'${v.id}')">タスク<br>${carTaskCount}件</button>`;
+      btnsHtml=btnsHtml?btnsHtml.replace(/<\/div>$/,btn+'</div>'):`<div class="action-btns-row">${btn}</div>`;
     }
 
     // 個別プルダウン
