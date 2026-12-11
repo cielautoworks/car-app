@@ -310,7 +310,7 @@
     <div class="header-inner">
     <div style="flex-shrink:0">
       <div class="header-title">🚗 ciel autoworks</div>
-      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v2.06</span></div>
+      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v2.07</span></div>
     </div>
     <div class="tabs">
       <div class="tab" onclick="switchTab('loaner')">代車/レンタ</div>
@@ -1277,7 +1277,7 @@ window.openTaskEdit=function(id,carId){
   document.getElementById('task-title-input').value=t.title||'';
   document.querySelector(`input[name="task-priority"][value="${t.priority||'mid'}"]`).checked=true;
   document.getElementById('task-due-input').value=t.due||'';
-  document.querySelectorAll('.task-who-input').forEach(c=>{c.checked=id?!!t.assignees?.[c.value]:c.value===taskFilter;});
+  document.querySelectorAll('.task-who-input').forEach(c=>{c.checked=id?!!t.assignees?.[c.value]:true/*新規は全員チェック*/});
   editingSteps={};
   for(const [k,label] of Object.entries(TASK_STEP_DEFAULTS))editingSteps[k]={label,done:false,on:false};
   for(const [k,st] of Object.entries(t.steps||{}))editingSteps[k]={label:st.label,done:!!st.done,on:true};
