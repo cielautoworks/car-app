@@ -310,7 +310,7 @@
     <div class="header-inner">
     <div style="flex-shrink:0">
       <div class="header-title">🚗 ciel autoworks</div>
-      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v2.05</span></div>
+      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v2.06</span></div>
     </div>
     <div class="tabs">
       <div class="tab" onclick="switchTab('loaner')">代車/レンタ</div>
@@ -471,7 +471,7 @@
         <div class="task-bar" id="task-filter" style="margin:0"></div>
         <span style="flex:1"></span>
         <button class="btn btn-sm btn-gray" onclick="openTaskArchive()">📁 過去の作業</button>
-        <button class="btn btn-sm btn-primary task-pc" onclick="openTaskEdit()">＋ タスク追加</button>
+        <button class="btn btn-sm btn-primary" onclick="openTaskEdit()">＋ タスク追加</button>
       </div>
       <div id="task-list"></div>
     </div>
@@ -611,11 +611,11 @@
     <p class="lbl">内容</p>
     <textarea id="task-title-input" rows="3"></textarea>
     <p class="lbl">重要度</p>
-    <select id="task-priority-input">
-      <option value="high">高(赤)</option>
-      <option value="mid">中(黄)</option>
-      <option value="low">低(青)</option>
-    </select>
+    <div style="display:flex;gap:8px">
+      <label style="flex:1;display:flex;gap:6px;align-items:center;justify-content:center;padding:8px;border:2px solid #FF3040;border-radius:var(--radius-sm);color:#FF3040;font-weight:700;cursor:pointer"><input type="radio" name="task-priority" value="high" style="width:18px;height:18px;accent-color:#FF3040">高</label>
+      <label style="flex:1;display:flex;gap:6px;align-items:center;justify-content:center;padding:8px;border:2px solid #FFD600;border-radius:var(--radius-sm);color:#FFD600;font-weight:700;cursor:pointer"><input type="radio" name="task-priority" value="mid" checked style="width:18px;height:18px;accent-color:#FFD600">中</label>
+      <label style="flex:1;display:flex;gap:6px;align-items:center;justify-content:center;padding:8px;border:2px solid #2E9BFF;border-radius:var(--radius-sm);color:#2E9BFF;font-weight:700;cursor:pointer"><input type="radio" name="task-priority" value="low" style="width:18px;height:18px;accent-color:#2E9BFF">低</label>
+    </div>
     <p class="lbl">担当(複数選択可)</p>
     <div style="display:flex;gap:16px">
       <label style="display:flex;gap:5px;align-items:center"><input type="checkbox" class="task-who-input" value="O">O</label>
@@ -1275,7 +1275,7 @@ window.openTaskEdit=function(id,carId){
   const t=tasks[id]||{};
   document.getElementById('task-modal-title').textContent=id?'タスク編集':'タスク追加';
   document.getElementById('task-title-input').value=t.title||'';
-  document.getElementById('task-priority-input').value=t.priority||'mid';
+  document.querySelector(`input[name="task-priority"][value="${t.priority||'mid'}"]`).checked=true;
   document.getElementById('task-due-input').value=t.due||'';
   document.querySelectorAll('.task-who-input').forEach(c=>{c.checked=id?!!t.assignees?.[c.value]:c.value===taskFilter;});
   editingSteps={};
@@ -1295,7 +1295,7 @@ window.saveTask=async function(){
   if(!title){alert('内容を入力してください');return;}
   const assignees={};
   document.querySelectorAll('.task-who-input:checked').forEach(c=>{assignees[c.value]=true;});
-  const data={title,priority:document.getElementById('task-priority-input').value,assignees,due:document.getElementById('task-due-input').value||null};
+  const data={title,priority:document.querySelector('input[name="task-priority"]:checked').value,assignees,due:document.getElementById('task-due-input').value||null};
   addTaskStep(); // 入力欄に残っている工程名も追加する
   // 編集中に他の端末で押された完了状態は、保存時点の最新を引き継ぐ
   const current=tasks[editingTaskId]?.steps||{};
