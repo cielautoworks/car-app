@@ -263,9 +263,12 @@
   .task-chip.active{background:var(--accent);border-color:var(--accent);color:#000}
   .task-pc{display:none}
   .task-card{--tc:var(--amber);display:flex;align-items:center;gap:10px;background:var(--surface);border:2px solid var(--tc);border-left-width:10px;border-radius:var(--radius);padding:10px;margin-bottom:10px;animation:task-pulse 1.5s infinite}
-  .task-card.pri-high{--tc:#FF3040}
-  .task-card.pri-mid{--tc:#FFD600}
-  .task-card.pri-low{--tc:#2E9BFF}
+  .task-card.pri-A{--tc:#FF3040}
+  .task-card.pri-B{--tc:#FF8A00}
+  .task-card.pri-C{--tc:#FFD600}
+  .task-card.pri-D{--tc:#5CD65C}
+  .task-card.pri-E{--tc:#2E9BFF}
+  .task-pri{color:var(--tc);border:1.5px solid var(--tc);border-radius:5px;padding:0 6px;font-size:12px}
   @keyframes task-pulse{0%,100%{box-shadow:0 0 0 0 transparent}50%{box-shadow:0 0 12px 2px var(--tc)}}
   .task-card.done{animation:none;border-color:var(--border2);opacity:.5}
   .task-card.done .task-title{text-decoration:line-through}
@@ -311,7 +314,7 @@
     <div class="header-inner">
     <div style="flex-shrink:0">
       <div class="header-title">🚗 ciel autoworks</div>
-      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v2.08</span></div>
+      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v2.09</span></div>
     </div>
     <div class="tabs">
       <div class="tab" onclick="switchTab('loaner')">代車/レンタ</div>
@@ -613,9 +616,11 @@
     <textarea id="task-title-input" rows="3"></textarea>
     <p class="lbl">重要度</p>
     <div style="display:flex;gap:8px">
-      <label style="flex:1;display:flex;gap:6px;align-items:center;justify-content:center;padding:8px;border:2px solid #FF3040;border-radius:var(--radius-sm);color:#FF3040;font-weight:700;cursor:pointer"><input type="radio" name="task-priority" value="high" style="width:18px;height:18px;accent-color:#FF3040">高</label>
-      <label style="flex:1;display:flex;gap:6px;align-items:center;justify-content:center;padding:8px;border:2px solid #FFD600;border-radius:var(--radius-sm);color:#FFD600;font-weight:700;cursor:pointer"><input type="radio" name="task-priority" value="mid" checked style="width:18px;height:18px;accent-color:#FFD600">中</label>
-      <label style="flex:1;display:flex;gap:6px;align-items:center;justify-content:center;padding:8px;border:2px solid #2E9BFF;border-radius:var(--radius-sm);color:#2E9BFF;font-weight:700;cursor:pointer"><input type="radio" name="task-priority" value="low" style="width:18px;height:18px;accent-color:#2E9BFF">低</label>
+      <label style="flex:1;display:flex;gap:3px;align-items:center;justify-content:center;padding:8px 0;border:2px solid #FF3040;border-radius:var(--radius-sm);color:#FF3040;font-weight:700;cursor:pointer"><input type="radio" name="task-priority" value="A" style="width:18px;height:18px;accent-color:#FF3040">A</label>
+      <label style="flex:1;display:flex;gap:3px;align-items:center;justify-content:center;padding:8px 0;border:2px solid #FF8A00;border-radius:var(--radius-sm);color:#FF8A00;font-weight:700;cursor:pointer"><input type="radio" name="task-priority" value="B" style="width:18px;height:18px;accent-color:#FF8A00">B</label>
+      <label style="flex:1;display:flex;gap:3px;align-items:center;justify-content:center;padding:8px 0;border:2px solid #FFD600;border-radius:var(--radius-sm);color:#FFD600;font-weight:700;cursor:pointer"><input type="radio" name="task-priority" value="C" checked style="width:18px;height:18px;accent-color:#FFD600">C</label>
+      <label style="flex:1;display:flex;gap:3px;align-items:center;justify-content:center;padding:8px 0;border:2px solid #5CD65C;border-radius:var(--radius-sm);color:#5CD65C;font-weight:700;cursor:pointer"><input type="radio" name="task-priority" value="D" style="width:18px;height:18px;accent-color:#5CD65C">D</label>
+      <label style="flex:1;display:flex;gap:3px;align-items:center;justify-content:center;padding:8px 0;border:2px solid #2E9BFF;border-radius:var(--radius-sm);color:#2E9BFF;font-weight:700;cursor:pointer"><input type="radio" name="task-priority" value="E" style="width:18px;height:18px;accent-color:#2E9BFF">E</label>
     </div>
     <p class="lbl">担当(複数選択可)</p>
     <div style="display:flex;gap:16px">
@@ -1120,7 +1125,7 @@ window.deleteNewsItem=async function(id){
 };
 
 // ===== タスク =====
-// tasks/{id}={id,title,priority:'high'|'mid'|'low',assignees:{O,T,I,S},steps:{key:{label,done}},due:'YYYY-MM-DD',order,done,doneAt,createdAt}
+// tasks/{id}={id,title,priority:'A'|'B'|'C'|'D'|'E'(Aが最重要),assignees:{O,T,I,S},steps:{key:{label,done}},due:'YYYY-MM-DD',order,done,doneAt,createdAt}
 // 工程ボタン(steps): 未了は点滅、タップで消灯。カードの「完了」中は全工程を完了表示にする(保存値は変えないので「戻す」で元の状態に戻る)
 const TASK_STEP_DEFAULTS={a1:'清掃',a2:'書類',a3:'検査'}; // キー順=表示順(自由入力は 'b'+時刻)
 let editingSteps={}; // 編集中の工程 {key:{label,done,on}}
@@ -1211,15 +1216,26 @@ window.onTaskCardClick=function(e,id){
   if(e.target.closest('button,.task-grip,.task-title span,.task-meta span'))return;
   openTaskEdit(id);
 };
+// 重要度。v2.08以前の high/mid/low は A/C/E として扱う
+const TASK_PRI_OLD={high:'A',mid:'C',low:'E'};
+const taskPri=t=>TASK_PRI_OLD[t.priority]||t.priority||'C';
+// 重要度順の差し込み位置: 自分より重要度が低い最初の未完了タスクの手前(なければ末尾)
+function taskInsertOrder(pri,selfId){
+  const list=Object.values(tasks).filter(t=>t.title&&!t.done&&t.id!==selfId).sort((a,b)=>(a.order||0)-(b.order||0));
+  const i=list.findIndex(t=>taskPri(t)>pri);
+  if(i<0)return Object.values(tasks).reduce((m,t)=>Math.max(m,t.order||0),0)+1;
+  const next=list[i].order||0;
+  return i?((list[i-1].order||0)+next)/2:next-1;
+}
 function taskCardHtml(t){
   const today=taskDay(Date.now());
   const who=TASK_MEMBERS.filter(m=>t.assignees?.[m]).map(m=>`<span class="task-who">${m}</span>`).join('');
   const due=t.due?`<span style="${!t.done&&t.due<=today?'color:#FF3040':''}">期限 ${+t.due.slice(5,7)}/${+t.due.slice(8,10)}</span>`:'';
-  return `<div class="task-card pri-${t.priority||'mid'}${t.done?' done':''}" data-id="${t.id}" onclick="onTaskCardClick(event,'${t.id}')">
+  return `<div class="task-card pri-${taskPri(t)}${t.done?' done':''}" data-id="${t.id}" onclick="onTaskCardClick(event,'${t.id}')">
     <span class="task-grip" title="ドラッグで並べ替え">≡</span>
     <div class="task-main">
       <div class="task-title"><span>${escHtml(t.title)}</span></div>
-      <div class="task-meta">${who}${due}${taskCarHtml(t)}</div>
+      <div class="task-meta"><span class="task-pri">${taskPri(t)}</span>${who}${due}${taskCarHtml(t)}</div>
       ${taskStepsHtml(t)}
     </div>
     <button class="btn ${t.done?'btn-gray':'btn-success'}" onclick="toggleTaskDone('${t.id}')">${t.done?'戻す':'完了'}</button>
@@ -1280,9 +1296,9 @@ window.openTaskEdit=function(id,carId){
   const t=tasks[id]||{};
   document.getElementById('task-modal-title').textContent=id?'タスク編集':'タスク追加';
   document.getElementById('task-title-input').value=t.title||'';
-  document.querySelector(`input[name="task-priority"][value="${t.priority||'mid'}"]`).checked=true;
+  document.querySelector(`input[name="task-priority"][value="${taskPri(t)}"]`).checked=true;
   document.getElementById('task-due-input').value=t.due||'';
-  document.querySelectorAll('.task-who-input').forEach(c=>{c.checked=id?!!t.assignees?.[c.value]:true/*新規は全員チェック*/});
+  document.querySelectorAll('.task-who-input').forEach(c=>{c.checked=!!t.assignees?.[c.value]});
   editingSteps={};
   for(const [k,label] of Object.entries(TASK_STEP_DEFAULTS))editingSteps[k]={label,done:false,on:false};
   for(const [k,st] of Object.entries(t.steps||{}))editingSteps[k]={label:st.label,done:!!st.done,on:true};
@@ -1312,9 +1328,9 @@ window.saveTask=async function(){
   data.vehicleName=carId?(stock[carId]?taskCarName(stock[carId]):tasks[editingTaskId]?.vehicleName||null):null;
   const id=editingTaskId||'t'+uid();
   if(!editingTaskId){
-    const maxOrder=Object.values(tasks).reduce((m,t)=>Math.max(m,t.order||0),0);
-    Object.assign(data,{id,order:maxOrder+1,done:false,createdAt:nowTs()});
+    Object.assign(data,{id,order:taskInsertOrder(data.priority),done:false,createdAt:nowTs()});
   }
+  if(editingTaskId&&tasks[id]&&taskPri(tasks[id])!==data.priority)data.order=taskInsertOrder(data.priority,id);
   closeModal('modal-task');
   await taskWrite(()=>update(ref(db,`tasks/${id}`),data));
 };
