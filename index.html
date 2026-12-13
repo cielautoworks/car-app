@@ -228,6 +228,11 @@
   .header .tabs{display:none}
   .tabs-mobile{display:flex;background:var(--surface);border-bottom:1px solid var(--border);position:sticky;top:53px;z-index:49}
   .pc-only{display:none}
+  .loaner-group{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding-bottom:12px;margin-bottom:10px;border-bottom:1px solid var(--border2)}
+  .loaner-group:last-child{border-bottom:none}
+  .loaner-group-title{grid-column:1/-1;font-size:11px;font-weight:700;color:var(--text3)}
+  .loaner-group .loaner-card{margin-bottom:0}
+  .loaner-card.dragging{opacity:.3}
   .stock-toolbar-row{display:flex;flex-direction:column}
   @media(min-width:1000px){
     /* .appの480px制限を解除（PCで横幅を使うための最重要修正） */
@@ -248,7 +253,8 @@
     #stock-list{display:grid;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));gap:8px}
     #stock-list .stock-item{margin-bottom:0;width:100%;box-sizing:border-box}
     /* 代車/レンタカードも3列グリッド */
-    #loaner-list{display:grid;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));gap:8px}
+    .loaner-group{grid-template-columns:repeat(var(--cols,3),minmax(0,1fr))}
+    .loaner-card[draggable=true]{cursor:grab}
     #loaner-list .loaner-card{margin-bottom:0;width:100%;box-sizing:border-box}
     /* モーダルをセンター表示 */
     .modal-wrap{align-items:center;justify-content:center}
@@ -320,7 +326,7 @@
     <div class="header-inner">
     <div style="flex-shrink:0">
       <div class="header-title">🚗 ciel autoworks</div>
-      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v2.11</span></div>
+      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v2.12</span></div>
     </div>
     <div class="tabs">
       <div class="tab" onclick="switchTab('loaner')">代車/レンタ</div>
@@ -1487,15 +1493,8 @@ function renderLoaner(){
       <div class="stat-n" style="color:var(--red)">${allOut}</div><div class="stat-l" style="color:var(--red)">貸出中</div></div>
     <div class="stat3-box stat3-total"><div class="stat-n" style="color:var(--purple)">${all.length}</div><div class="stat-l" style="color:var(--purple)">総台数</div></div>`;
 
-  // ソート：空き→予約→貸出中
-  const statusOrder={available:0,reserved:1,out:2};
-  const combined=[...lList,...rList].sort((a,b)=>{
-    const sa=statusOrder[a.status]??9, sb=statusOrder[b.status]??9;
-    if(sa!==sb)return sa-sb;
-    // 貸出中：日数短い順（outTs大きい=最近貸出）
-    if(a.status==='out'&&b.status==='out') return (b.outTs||0)-(a.outTs||0);
-    return (a.addedAt||0)-(b.addedAt||0);
-  });
+  // ソート：空き→予約→貸出中。同じステータス内はドラッグで決めた順(sortOrder)、未設定の車は従来の順で後ろに並ぶ
+  const combined=[...lList,...rList].sort(loanerSort);
 
   // フィルター適用
   const filtered=loanerFilter
@@ -1509,9 +1508,73 @@ function renderLoaner(){
     : combined;
 
   const el=document.getElementById('loaner-list');
+  if(draggingCarId)return; // ドラッグ中は描き直さない
   el.innerHTML=filtered.length
-    ?filtered.map(car=>carCardHTML(car)).join('')
+    ?LOANER_GROUPS.map(([st,label])=>{
+      const group=filtered.filter(c=>c.status===st);
+      return group.length?`<div class="loaner-group" data-status="${st}"><div class="loaner-group-title">${label} ${group.length}台</div>${group.map(carCardHTML).join('')}</div>`:'';
+    }).join('')
     :'<p style="text-align:center;color:var(--text3);padding:14px 0;font-size:12px">登録されていません</p>';
+  if(window.matchMedia('(min-width:1000px)').matches)el.querySelectorAll('.loaner-card').forEach(setupCarDrag);
+}
+// 想定外のステータスの車も消えないように、貸出中の扱いにする(カードの表示と同じ)
+const LOANER_GROUPS=[['available','空き'],['reserved','予約中'],['out','貸出中']];
+const loanerStatus=c=>c.status==='available'||c.status==='reserved'?c.status:'out';
+function loanerSort(a,b){
+  const rank={available:0,reserved:1,out:2};
+  const st=rank[loanerStatus(a)]-rank[loanerStatus(b)];
+  if(st)return st;
+  const oa=a.sortOrder??Infinity,ob=b.sortOrder??Infinity;
+  if(oa!==ob)return oa-ob;
+  if(loanerStatus(a)==='out')return (b.outTs||0)-(a.outTs||0); // 貸出中：日数短い順
+  return (a.addedAt||0)-(b.addedAt||0);
+}
+let draggingCarId=null;
+function setupCarDrag(card){
+  card.draggable=true;
+  card.addEventListener('dragstart',e=>{
+    draggingCarId=card.id.slice(3);
+    e.dataTransfer.effectAllowed='move';
+    e.dataTransfer.setData('text/plain',draggingCarId);
+    card.classList.add('dragging');
+  });
+  card.addEventListener('dragover',e=>{
+    if(!draggingCarId)return;
+    const group=card.parentNode,moving=group.querySelector('.loaner-card.dragging');
+    if(!moving)return; // 別のステータスの行へは移動できない
+    e.preventDefault();
+    if(moving===card)return;
+    const r=card.getBoundingClientRect();
+    const oneCol=r.width>group.clientWidth*0.8;
+    const before=oneCol?e.clientY<r.top+r.height/2:e.clientX<r.left+r.width/2;
+    group.insertBefore(moving,before?card:card.nextSibling);
+  });
+  card.addEventListener('drop',e=>e.preventDefault());
+  card.addEventListener('dragend',()=>{
+    const group=card.parentNode;
+    const ids=[...group.querySelectorAll('.loaner-card')].map(c=>c.id.slice(3));
+    draggingCarId=null;
+    card.classList.remove('dragging');
+    saveCarOrder(group.dataset.status,ids);
+  });
+}
+// 同じステータスの全車に順番を振り直す(絞り込みで隠れている車の位置は変えない)
+async function saveCarOrder(status,visibleIds){
+  const all=Object.values(cars).filter(c=>loanerStatus(c)===status).sort(loanerSort).map(c=>c.id);
+  let i=0;
+  const next=all.map(id=>visibleIds.includes(id)?visibleIds[i++]:id);
+  try{
+    // ハブ等で削除された登録に順番だけを書き込まないよう、書く直前に1回だけ読んで確認する
+    const latest=(await get(ref(db,'cars'))).val()||{};
+    const writes={};
+    next.forEach((id,n)=>{if(latest[id]&&cars[id]){cars[id].sortOrder=n+1;writes[`cars/${id}/sortOrder`]=n+1;}});
+    renderLoaner();
+    if(Object.keys(writes).length)await update(ref(db),writes);
+  }catch(err){
+    console.error('car order error:',err);
+    alert('並び順を保存できませんでした。通信状態を確認してください。');
+    renderLoaner();
+  }
 }
 
 function carCardHTML(car){
