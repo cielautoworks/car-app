@@ -257,7 +257,10 @@
     .content{max-width:1400px;margin:0 auto;width:100%;padding:16px 20px}
   }
   /* ===== タスク ===== */
-  .task-wrap{max-width:900px;margin:0 auto;width:100%}
+  .task-wrap{width:100%}
+  .task-group{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid var(--border2)}
+  .task-group:last-child{border-bottom:none}
+  .task-group .task-card{margin-bottom:0}
   .task-bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
   .task-chip{min-width:44px}
   .task-chip.active{background:var(--accent);border-color:var(--accent);color:#000}
@@ -289,6 +292,7 @@
   .task-grip{display:none;color:var(--text3);font-size:18px;cursor:grab;user-select:none}
   @media(min-width:1000px){
     .task-pc{display:inline-flex}
+    #task-list .task-group{grid-template-columns:repeat(var(--task-cols,3),minmax(0,1fr))}
     .task-grip{display:block}
     .task-card{padding:14px 16px}
     .modal-box .task-grip{display:none}
@@ -314,7 +318,7 @@
     <div class="header-inner">
     <div style="flex-shrink:0">
       <div class="header-title">🚗 ciel autoworks</div>
-      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v2.09</span></div>
+      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v2.10</span></div>
     </div>
     <div class="tabs">
       <div class="tab" onclick="switchTab('loaner')">代車/レンタ</div>
@@ -474,6 +478,11 @@
       <div class="task-bar">
         <div class="task-bar" id="task-filter" style="margin:0"></div>
         <span style="flex:1"></span>
+        <label class="task-pc" style="align-items:center;gap:5px;font-size:12px;font-weight:700;color:var(--text2)">列数
+          <select id="task-cols" style="width:auto" onchange="setTaskCols(this.value)">
+            <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option>
+          </select>
+        </label>
         <button class="btn btn-sm btn-gray" onclick="openTaskArchive()">📁 過去の作業</button>
         <button class="btn btn-sm btn-primary" onclick="openTaskEdit()">＋ タスク追加</button>
       </div>
@@ -1151,7 +1160,7 @@ function renderVehicleTasks(){
   const today=taskDay(Date.now());
   const list=Object.values(tasks)
     .filter(t=>t.title&&t.stockId===vtaskStockId&&(!t.done||taskDay(t.doneAt)===today))
-    .sort((a,b)=>(a.order||0)-(b.order||0));
+    .sort(taskSort);
   document.getElementById('vtask-list').innerHTML=list.map(taskCardHtml).join('')
     ||'<p style="text-align:center;color:var(--text3);font-size:13px;padding:20px 0">タスクはありません</p>';
 }
@@ -1174,12 +1183,17 @@ let tasks={},taskError='',taskFilter=localStorage.getItem('taskFilter')||'',edit
 const taskDay=ts=>new Date(ts).toLocaleDateString('sv-SE'); // 端末の現地日付 YYYY-MM-DD
 const taskIsPc=()=>window.matchMedia('(min-width:1000px)').matches;
 const taskMatches=t=>!taskFilter||!!t.assignees?.[taskFilter];
+const taskSort=(a,b)=>taskPri(a).localeCompare(taskPri(b))||(a.order||0)-(b.order||0);
+let taskCols=Math.min(5,Math.max(1,+localStorage.getItem('taskCols')||3)); // PCの列数(端末ごとに記憶)
+window.setTaskCols=function(n){
+  taskCols=+n;localStorage.setItem('taskCols',n);renderTasks();
+};
 // 未完了と「今日完了した分」だけを一覧に出す
 function visibleTasks(){
   const today=taskDay(Date.now());
   return Object.values(tasks)
     .filter(t=>t.title&&(!t.done||taskDay(t.doneAt)===today)&&taskMatches(t))
-    .sort((a,b)=>(a.order||0)-(b.order||0));
+    .sort(taskSort);
 }
 function taskStepsHtml(t){
   const keys=Object.keys(t.steps||{}).filter(k=>t.steps[k]?.label).sort();
@@ -1219,14 +1233,6 @@ window.onTaskCardClick=function(e,id){
 // 重要度。v2.08以前の high/mid/low は A/C/E として扱う
 const TASK_PRI_OLD={high:'A',mid:'C',low:'E'};
 const taskPri=t=>TASK_PRI_OLD[t.priority]||t.priority||'C';
-// 重要度順の差し込み位置: 自分より重要度が低い最初の未完了タスクの手前(なければ末尾)
-function taskInsertOrder(pri,selfId){
-  const list=Object.values(tasks).filter(t=>t.title&&!t.done&&t.id!==selfId).sort((a,b)=>(a.order||0)-(b.order||0));
-  const i=list.findIndex(t=>taskPri(t)>pri);
-  if(i<0)return Object.values(tasks).reduce((m,t)=>Math.max(m,t.order||0),0)+1;
-  const next=list[i].order||0;
-  return i?((list[i-1].order||0)+next)/2:next-1;
-}
 function taskCardHtml(t){
   const today=taskDay(Date.now());
   const who=TASK_MEMBERS.filter(m=>t.assignees?.[m]).map(m=>`<span class="task-who">${m}</span>`).join('');
@@ -1248,7 +1254,12 @@ function renderTasks(){
     `<button class="btn btn-sm task-chip${taskFilter===m?' active':''}" onclick="setTaskFilter('${m}')">${m||'全員'}</button>`).join('');
   const list=visibleTasks();
   const msg=text=>`<p style="text-align:center;color:var(--text3);font-size:13px;padding:30px 0">${text}</p>`;
-  el.innerHTML=taskError?msg(taskError):list.length?list.map(taskCardHtml).join(''):msg('タスクはありません');
+  el.innerHTML=taskError?msg(taskError):list.length?['A','B','C','D','E'].map(p=>{
+    const group=list.filter(t=>taskPri(t)===p);
+    return group.length?`<div class="task-group">${group.map(taskCardHtml).join('')}</div>`:'';
+  }).join(''):msg('タスクはありません');
+  el.style.setProperty('--task-cols',taskCols);
+  document.getElementById('task-cols').value=taskCols;
   if(taskIsPc())el.querySelectorAll('.task-card').forEach(setupTaskDrag);
   if(document.getElementById('modal-task-archive').classList.contains('open'))renderTaskArchive();
   if(document.getElementById('modal-vtask').classList.contains('open'))renderVehicleTasks();
@@ -1267,7 +1278,8 @@ function setupTaskDrag(card){
     const list=card.parentNode,moving=list.querySelector('.task-card.dragging');
     if(!moving||moving===card)return;
     const r=card.getBoundingClientRect();
-    list.insertBefore(moving,e.clientY<r.top+r.height/2?card:card.nextSibling);
+    const before=taskCols>1?e.clientX<r.left+r.width/2:e.clientY<r.top+r.height/2;
+    list.insertBefore(moving,before?card:card.nextSibling);
   });
   card.addEventListener('drop',e=>e.preventDefault());
   card.addEventListener('dragend',()=>{
@@ -1328,9 +1340,9 @@ window.saveTask=async function(){
   data.vehicleName=carId?(stock[carId]?taskCarName(stock[carId]):tasks[editingTaskId]?.vehicleName||null):null;
   const id=editingTaskId||'t'+uid();
   if(!editingTaskId){
-    Object.assign(data,{id,order:taskInsertOrder(data.priority),done:false,createdAt:nowTs()});
+    const maxOrder=Object.values(tasks).reduce((m,t)=>Math.max(m,t.order||0),0);
+    Object.assign(data,{id,order:maxOrder+1,done:false,createdAt:nowTs()});
   }
-  if(editingTaskId&&tasks[id]&&taskPri(tasks[id])!==data.priority)data.order=taskInsertOrder(data.priority,id);
   closeModal('modal-task');
   await taskWrite(()=>update(ref(db,`tasks/${id}`),data));
 };
