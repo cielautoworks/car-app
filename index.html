@@ -227,6 +227,7 @@
   /* ===== PCレイアウト (1000px以上) ===== */
   .header .tabs{display:none}
   .tabs-mobile{display:flex;background:var(--surface);border-bottom:1px solid var(--border);position:sticky;top:53px;z-index:49}
+  .pc-only{display:none}
   .stock-toolbar-row{display:flex;flex-direction:column}
   @media(min-width:1000px){
     /* .appの480px制限を解除（PCで横幅を使うための最重要修正） */
@@ -243,16 +244,17 @@
     .stock-toolbar-row .search-row input{min-width:0}
     .stock-toolbar-row .bulk-bar select{width:auto;max-width:180px}
     /* 車両カード: 3列グリッド */
-    #stock-list{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+    .pc-only{display:inline-flex}
+    #stock-list{display:grid;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));gap:8px}
     #stock-list .stock-item{margin-bottom:0;width:100%;box-sizing:border-box}
     /* 代車/レンタカードも3列グリッド */
-    #loaner-list{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+    #loaner-list{display:grid;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));gap:8px}
     #loaner-list .loaner-card{margin-bottom:0;width:100%;box-sizing:border-box}
     /* モーダルをセンター表示 */
     .modal-wrap{align-items:center;justify-content:center}
     .modal-box{border-radius:12px;max-width:520px;width:90%;max-height:85vh}
     /* 点検シートグリッド: 3列 */
-    .photo-grid{grid-template-columns:repeat(3,1fr)!important}
+    .photo-grid{grid-template-columns:repeat(var(--cols,3),minmax(0,1fr))!important}
     /* コンテンツ横幅制限 */
     .content{max-width:1400px;margin:0 auto;width:100%;padding:16px 20px}
   }
@@ -318,7 +320,7 @@
     <div class="header-inner">
     <div style="flex-shrink:0">
       <div class="header-title">🚗 ciel autoworks</div>
-      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v2.10</span></div>
+      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v2.11</span></div>
     </div>
     <div class="tabs">
       <div class="tab" onclick="switchTab('loaner')">代車/レンタ</div>
@@ -359,6 +361,11 @@
     <!-- 一覧 -->
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
       <span style="font-size:12px;font-weight:700;color:var(--text2)">一覧</span>
+      <label class="pc-only" style="align-items:center;gap:5px;font-size:12px;font-weight:700;color:var(--text2);margin-left:auto;margin-right:8px">列数
+          <select data-cols-for="loaner-list" style="width:auto" onchange="setListCols('loaner-list',this.value)">
+            <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option>
+          </select>
+        </label>
       <div style="display:flex;gap:5px">
         <button class="btn btn-sm" style="background:var(--purple-bg);border-color:var(--purple)" onclick="openHistory()">📋 履歴</button>
         <button class="btn btn-sm" style="background:var(--surface3);border-color:var(--border2)" onclick="checkOrphanCars()">🔍 整合性チェック</button>
@@ -376,6 +383,11 @@
     <div style="display:flex;gap:6px;margin-bottom:10px;align-items:center;flex-wrap:wrap">
       <a class="btn btn-sm btn-primary" href="https://cielautoworks.github.io/ciel-system/" target="_blank" rel="noopener" style="text-decoration:none">🏠 棚卸CSVの取込と売約確認はハブで</a>
       <span style="font-size:11px;color:#fff;font-weight:600" id="csv-count"></span><span style="font-size:11px;color:#fff;font-weight:600;margin-left:6px" id="filter-count"></span>
+      <label class="pc-only" style="align-items:center;gap:5px;font-size:12px;font-weight:700;color:var(--text2);margin-left:auto">列数
+          <select data-cols-for="stock-list" style="width:auto" onchange="setListCols('stock-list',this.value)">
+            <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option>
+          </select>
+        </label>
     </div>
     <!-- 統計5項目 -->
     <div class="stats5" id="stock-stats"></div>
@@ -448,6 +460,11 @@
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
       <span style="font-size:13px;font-weight:700">点検シート</span>
       <div style="display:flex;gap:6px">
+        <label class="pc-only" style="align-items:center;gap:5px;font-size:12px;font-weight:700;color:var(--text2);">列数
+          <select data-cols-for="photo-grid" style="width:auto" onchange="setListCols('photo-grid',this.value)">
+            <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option>
+          </select>
+        </label>
         <button class="btn btn-sm btn-gray" id="btn-insp-history" onclick="toggleInspHistory()" style="font-size:11px">📁 履歴</button>
         <button class="btn btn-sm btn-primary" onclick="openUpload()">＋ アップロード</button>
       </div>
@@ -1374,6 +1391,18 @@ window.openTaskArchive=function(){
   renderTaskArchive();
   openModal('modal-task-archive');
 };
+
+// ===== 一覧の列数(PCのみ。タブごとに端末へ記憶) =====
+function applyListCols(id,n){
+  const cols=Math.min(5,Math.max(1,+n||3));
+  document.getElementById(id).style.setProperty('--cols',cols);
+  document.querySelector(`select[data-cols-for="${id}"]`).value=cols;
+}
+window.setListCols=function(id,n){
+  localStorage.setItem('cols-'+id,n);
+  applyListCols(id,n);
+};
+['loaner-list','stock-list','photo-grid'].forEach(id=>applyListCols(id,localStorage.getItem('cols-'+id)));
 
 window.switchTab=function(tab){
   ['loaner','stock','inspection','task','news'].forEach(t=>document.getElementById('tab-'+t).classList.toggle('hidden',t!==tab));
