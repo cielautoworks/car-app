@@ -326,7 +326,7 @@
     <div class="header-inner">
     <div style="flex-shrink:0">
       <div class="header-title">🚗 ciel autoworks</div>
-      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v2.12</span></div>
+      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v2.13</span></div>
     </div>
     <div class="tabs">
       <div class="tab" onclick="switchTab('loaner')">代車/レンタ</div>
@@ -1493,7 +1493,7 @@ function renderLoaner(){
       <div class="stat-n" style="color:var(--red)">${allOut}</div><div class="stat-l" style="color:var(--red)">貸出中</div></div>
     <div class="stat3-box stat3-total"><div class="stat-n" style="color:var(--purple)">${all.length}</div><div class="stat-l" style="color:var(--purple)">総台数</div></div>`;
 
-  // ソート：空き→予約→貸出中。同じステータス内はドラッグで決めた順(sortOrder)、未設定の車は従来の順で後ろに並ぶ
+  // ソート：区分順(LOANER_GROUPS)。同じ区分内はドラッグで決めた順(sortOrder)、未設定の車は従来の順で後ろに並ぶ
   const combined=[...lList,...rList].sort(loanerSort);
 
   // フィルター適用
@@ -1511,18 +1511,19 @@ function renderLoaner(){
   if(draggingCarId)return; // ドラッグ中は描き直さない
   el.innerHTML=filtered.length
     ?LOANER_GROUPS.map(([st,label])=>{
-      const group=filtered.filter(c=>c.status===st);
+      const group=filtered.filter(c=>loanerGroup(c)===st);
       return group.length?`<div class="loaner-group" data-status="${st}"><div class="loaner-group-title">${label} ${group.length}台</div>${group.map(carCardHTML).join('')}</div>`:'';
     }).join('')
     :'<p style="text-align:center;color:var(--text3);padding:14px 0;font-size:12px">登録されていません</p>';
   if(window.matchMedia('(min-width:1000px)').matches)el.querySelectorAll('.loaner-card').forEach(setupCarDrag);
 }
-// 想定外のステータスの車も消えないように、貸出中の扱いにする(カードの表示と同じ)
-const LOANER_GROUPS=[['available','空き'],['reserved','予約中'],['out','貸出中']];
+// 区分は「ステータス×代車/レンタ」の6つ。想定外のステータスの車も消えないように、貸出中の扱いにする(カードの表示と同じ)
+const LOANER_GROUPS=[['available-loaner','代車空き'],['available-rental','レンタ空き'],['reserved-loaner','代車予約'],['reserved-rental','レンタ予約'],['out-loaner','代車貸出中'],['out-rental','レンタ貸出中']];
 const loanerStatus=c=>c.status==='available'||c.status==='reserved'?c.status:'out';
+const loanerGroup=c=>loanerStatus(c)+(c.carType==='rental'?'-rental':'-loaner');
+const loanerRank=c=>LOANER_GROUPS.findIndex(g=>g[0]===loanerGroup(c));
 function loanerSort(a,b){
-  const rank={available:0,reserved:1,out:2};
-  const st=rank[loanerStatus(a)]-rank[loanerStatus(b)];
+  const st=loanerRank(a)-loanerRank(b);
   if(st)return st;
   const oa=a.sortOrder??Infinity,ob=b.sortOrder??Infinity;
   if(oa!==ob)return oa-ob;
@@ -1541,7 +1542,7 @@ function setupCarDrag(card){
   card.addEventListener('dragover',e=>{
     if(!draggingCarId)return;
     const group=card.parentNode,moving=group.querySelector('.loaner-card.dragging');
-    if(!moving)return; // 別のステータスの行へは移動できない
+    if(!moving)return; // 別の区分の行へは移動できない
     e.preventDefault();
     if(moving===card)return;
     const r=card.getBoundingClientRect();
@@ -1558,9 +1559,9 @@ function setupCarDrag(card){
     saveCarOrder(group.dataset.status,ids);
   });
 }
-// 同じステータスの全車に順番を振り直す(絞り込みで隠れている車の位置は変えない)
+// 同じ区分の全車に順番を振り直す(絞り込みで隠れている車の位置は変えない)
 async function saveCarOrder(status,visibleIds){
-  const all=Object.values(cars).filter(c=>loanerStatus(c)===status).sort(loanerSort).map(c=>c.id);
+  const all=Object.values(cars).filter(c=>loanerGroup(c)===status).sort(loanerSort).map(c=>c.id);
   let i=0;
   const next=all.map(id=>visibleIds.includes(id)?visibleIds[i++]:id);
   try{
