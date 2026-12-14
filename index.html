@@ -305,11 +305,27 @@
     .task-card{padding:14px 16px}
     .modal-box .task-grip{display:none}
   }
+  /* iframe内(ハブの2画面)で幅が狭い時は、ヘッダーのタブと販売車の操作欄を折り返す */
+  @media(max-width:999px){
+    html.embedded .header-inner{flex-wrap:wrap;padding:8px 12px}
+    html.embedded .header .tabs{order:3;width:100%;margin-left:0}
+    html.embedded .header .tab{flex:1}
+    html.embedded .stock-toolbar-row{flex-direction:column;align-items:stretch}
+  }
   /* iPhone Safariは16px未満の入力欄をタップすると画面を自動拡大する。タッチ端末だけ16px以上にして防ぐ(ピンチ拡大は許可したまま) */
   @media (pointer:coarse){
     input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]),select,textarea{font-size:16px !important}
   }
 </style>
+<script>
+  /* ハブの2画面表示などiframe内で開いた時は、幅が1000px未満でもPC向けの表示にする */
+  if(window.self!==window.top){
+    document.documentElement.classList.add('embedded');
+    for(const rule of document.querySelector('style').sheet.cssRules){
+      if(rule.media&&rule.media.mediaText.includes('min-width: 1000px'))rule.media.mediaText='all';
+    }
+  }
+</script>
 </head>
 <body>
 
@@ -326,7 +342,7 @@
     <div class="header-inner">
     <div style="flex-shrink:0">
       <div class="header-title">🚗 ciel autoworks</div>
-      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v2.13</span></div>
+      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v2.14</span></div>
     </div>
     <div class="tabs">
       <div class="tab" onclick="switchTab('loaner')">代車/レンタ</div>
@@ -1201,13 +1217,17 @@ window.openTaskCar=function(id){
   closeModal('modal-vtask');closeModal('modal-task-archive');
   openStockDetail(id);
 };
+// PC向け表示の判定と、列数の初期値(iframeで半分の幅の時は少なめ。選んだ値があればそちらを使う)
+const isEmbedded=window.self!==window.top;
+const isPcLayout=()=>isEmbedded||window.matchMedia('(min-width:1000px)').matches;
+const DEFAULT_COLS=isEmbedded&&window.innerWidth<1000?2:3;
 const TASK_MEMBERS=['O','T','I','S']; // OKUTO / TANABE / IMAI / SATOKEN
 let tasks={},taskError='',taskFilter=localStorage.getItem('taskFilter')||'',editingTaskId=null,draggingTaskId=null;
 const taskDay=ts=>new Date(ts).toLocaleDateString('sv-SE'); // 端末の現地日付 YYYY-MM-DD
-const taskIsPc=()=>window.matchMedia('(min-width:1000px)').matches;
+const taskIsPc=()=>isPcLayout();
 const taskMatches=t=>!taskFilter||!!t.assignees?.[taskFilter];
 const taskSort=(a,b)=>taskPri(a).localeCompare(taskPri(b))||(a.order||0)-(b.order||0);
-let taskCols=Math.min(5,Math.max(1,+localStorage.getItem('taskCols')||3)); // PCの列数(端末ごとに記憶)
+let taskCols=Math.min(5,Math.max(1,+localStorage.getItem('taskCols')||DEFAULT_COLS)); // PCの列数(端末ごとに記憶)
 window.setTaskCols=function(n){
   taskCols=+n;localStorage.setItem('taskCols',n);renderTasks();
 };
@@ -1400,7 +1420,7 @@ window.openTaskArchive=function(){
 
 // ===== 一覧の列数(PCのみ。タブごとに端末へ記憶) =====
 function applyListCols(id,n){
-  const cols=Math.min(5,Math.max(1,+n||3));
+  const cols=Math.min(5,Math.max(1,+n||DEFAULT_COLS));
   document.getElementById(id).style.setProperty('--cols',cols);
   document.querySelector(`select[data-cols-for="${id}"]`).value=cols;
 }
@@ -1515,7 +1535,7 @@ function renderLoaner(){
       return group.length?`<div class="loaner-group" data-status="${st}"><div class="loaner-group-title">${label} ${group.length}台</div>${group.map(carCardHTML).join('')}</div>`:'';
     }).join('')
     :'<p style="text-align:center;color:var(--text3);padding:14px 0;font-size:12px">登録されていません</p>';
-  if(window.matchMedia('(min-width:1000px)').matches)el.querySelectorAll('.loaner-card').forEach(setupCarDrag);
+  if(isPcLayout())el.querySelectorAll('.loaner-card').forEach(setupCarDrag);
 }
 // 区分は「ステータス×代車/レンタ」の6つ。想定外のステータスの車も消えないように、貸出中の扱いにする(カードの表示と同じ)
 const LOANER_GROUPS=[['available-loaner','代車空き'],['available-rental','レンタ空き'],['reserved-loaner','代車予約'],['reserved-rental','レンタ予約'],['out-loaner','代車貸出中'],['out-rental','レンタ貸出中']];
