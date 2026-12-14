@@ -335,7 +335,7 @@
     <div class="header-inner">
     <div style="flex-shrink:0">
       <div class="header-title">🚗 ciel autoworks</div>
-      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v2.16</span></div>
+      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v2.17</span></div>
     </div>
     <div class="tabs">
       <div class="tab" onclick="switchTab('loaner')">代車/レンタ</div>
@@ -662,7 +662,7 @@
     </div>
     <p style="font-size:11px;color:var(--text3);margin-top:8px">追加するボタンの色</p>
     <div style="display:flex;gap:8px 12px;flex-wrap:wrap;margin-top:4px">
-      <label style="display:flex;gap:3px;align-items:center;font-size:12px;font-weight:700"><input type="radio" name="step-color" value="" checked>重要度の色</label>
+      <label style="display:flex;gap:3px;align-items:center;font-size:12px;font-weight:700;color:#FFFFFF"><input type="radio" name="step-color" value="#FFFFFF" checked style="accent-color:#FFFFFF">白</label>
       <label style="display:flex;gap:3px;align-items:center;font-size:12px;font-weight:700;color:#FF3040"><input type="radio" name="step-color" value="#FF3040" style="accent-color:#FF3040">赤</label>
       <label style="display:flex;gap:3px;align-items:center;font-size:12px;font-weight:700;color:#FF8A00"><input type="radio" name="step-color" value="#FF8A00" style="accent-color:#FF8A00">オレンジ</label>
       <label style="display:flex;gap:3px;align-items:center;font-size:12px;font-weight:700;color:#FFE600"><input type="radio" name="step-color" value="#FFE600" style="accent-color:#FFE600">黄</label>
@@ -670,6 +670,7 @@
       <label style="display:flex;gap:3px;align-items:center;font-size:12px;font-weight:700;color:#00E5FF"><input type="radio" name="step-color" value="#00E5FF" style="accent-color:#00E5FF">水色</label>
       <label style="display:flex;gap:3px;align-items:center;font-size:12px;font-weight:700;color:#2E9BFF"><input type="radio" name="step-color" value="#2E9BFF" style="accent-color:#2E9BFF">青</label>
       <label style="display:flex;gap:3px;align-items:center;font-size:12px;font-weight:700;color:#B000FF"><input type="radio" name="step-color" value="#B000FF" style="accent-color:#B000FF">紫</label>
+      <label style="display:flex;gap:3px;align-items:center;font-size:12px;font-weight:700"><input type="radio" name="step-color" value="">重要度の色</label>
     </div>
     <p class="lbl">車両の紐づけ(空欄可)</p>
     <input type="text" id="task-car-search" placeholder="型式・車名・色・登録番号で絞り込み" style="margin-bottom:6px" oninput="renderTaskCarOptions()">
@@ -1351,7 +1352,7 @@ window.openTaskEdit=function(id,carId){
   for(const [k,label] of Object.entries(TASK_STEP_DEFAULTS))
     if(!Object.entries(t.steps||{}).some(([key,st])=>key!==k&&st.label===label))editingSteps[k]={label,done:false,on:false};
   for(const [k,st] of Object.entries(t.steps||{}))editingSteps[k]={label:st.label,done:!!st.done,on:true,color:st.color||''};
-  document.querySelector('input[name="step-color"][value=""]').checked=true;
+  document.querySelector('input[name="step-color"][value="#FFFFFF"]').checked=true;
   document.getElementById('task-step-new').value='';
   renderTaskStepEdit();
   editingCarId=t.stockId||carId||'';
