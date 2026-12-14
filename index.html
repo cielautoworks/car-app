@@ -197,8 +197,6 @@
   /* 部品注文：注文あり=点滅、注文なし=薄い */
   .action-btn-parts{background:var(--pink-bg);border-color:var(--pink);color:var(--pink);animation:pulse 1.5s infinite}
   .action-btn-parts-off{background:var(--surface3);border-color:var(--border2);color:var(--text3);opacity:0.45}
-  .action-btn-doc{background:var(--surface3);border-color:var(--border2);color:var(--text3);opacity:0.35}
-  .action-btn-doc.on{background:var(--neo-bg);border-color:#B000FF;color:#B000FF;opacity:1;animation:pulse 1s infinite}
   /* 代車貸出中バッジ色分け */
   .b-out-loaner{background:var(--neo-bg);color:#00C040;border:2px solid #00C040}
   .b-out-rental{background:var(--neo-bg);color:#0090FF;border:2px solid #0090FF}
@@ -337,7 +335,7 @@
     <div class="header-inner">
     <div style="flex-shrink:0">
       <div class="header-title">🚗 ciel autoworks</div>
-      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v2.15</span></div>
+      <div class="header-sub">中古車管理システム <span style="color:var(--text3)">v2.16</span></div>
     </div>
     <div class="tabs">
       <div class="tab" onclick="switchTab('loaner')">代車/レンタ</div>
@@ -1047,7 +1045,7 @@ function startListeners(){
     tasks=snap.val()||{};taskError='';tasksLoaded=true;
     renderTasks();
     // 車両ごとの未完了タスク数が変わった時だけ、販売車の一覧も描き直す(入力中のカードを無駄に作り直さない)
-    const sig=Object.values(tasks).filter(t=>t.title&&t.stockId&&!t.done).map(t=>t.stockId+(t.auto?Object.entries(t.steps||{}).map(([k,st])=>k+(st.done?1:0)).join(''):'')).sort().join();
+    const sig=Object.values(tasks).filter(t=>isShownTask(t)&&t.stockId&&!t.done).map(t=>t.stockId+(t.auto?Object.entries(t.steps||{}).map(([k,st])=>k+(st.done?1:0)).join(''):'')).sort().join();
     if(sig!==taskCarSig){taskCarSig=sig;if(ready)renderStock();}
     syncDeliveryTasks();
   },err=>{
@@ -1172,7 +1170,8 @@ let editingSteps={}; // 編集中の工程 {key:{label,done,on}}
 // 車両の紐づけ: stockId=stockのキー、vehicleName=紐づけ時点の表示名(アーカイブ後も名前が出るように保存)
 let taskCarSig='',vtaskStockId=null,editingCarId='';
 const taskCarName=v=>[v.vin&&v.vin.includes('-')?v.vin.split('-')[0].slice(0,6):'',v.name||'不明',v.color?toFullWidth(v.color):''].filter(Boolean).join(' ');
-const openTasksOfCar=id=>Object.values(tasks).filter(t=>t.title&&t.stockId===id&&!t.done);
+const isShownTask=t=>!!t.title&&!t.mergedInto;
+const openTasksOfCar=id=>Object.values(tasks).filter(t=>isShownTask(t)&&t.stockId===id&&!t.done);
 window.renderTaskCarOptions=function(){
   const sel=document.getElementById('task-car-input');
   const q=normalizeQ(document.getElementById('task-car-search').value);
@@ -1190,7 +1189,7 @@ window.renderTaskCarOptions=function(){
 function renderVehicleTasks(){
   const today=taskDay(Date.now());
   const list=Object.values(tasks)
-    .filter(t=>t.title&&t.stockId===vtaskStockId&&(!t.done||taskDay(t.doneAt)===today||(t.auto==='delivery'&&stock[t.stockId]?.status1==='sold')))
+    .filter(t=>isShownTask(t)&&t.stockId===vtaskStockId&&(!t.done||taskDay(t.doneAt)===today||(t.auto==='delivery'&&stock[t.stockId]?.status1==='sold')))
     .sort(taskSort);
   document.getElementById('vtask-list').innerHTML=list.map(taskCardHtml).join('')
     ||'<p style="text-align:center;color:var(--text3);font-size:13px;padding:20px 0">タスクはありません</p>';
@@ -1227,7 +1226,7 @@ window.setTaskCols=function(n){
 function visibleTasks(){
   const today=taskDay(Date.now());
   return Object.values(tasks)
-    .filter(t=>t.title&&(!t.done||taskDay(t.doneAt)===today)&&taskMatches(t))
+    .filter(t=>isShownTask(t)&&(!t.done||taskDay(t.doneAt)===today)&&taskMatches(t))
     .sort(taskSort);
 }
 function taskStepsHtml(t){
@@ -1393,7 +1392,7 @@ window.deleteTask=async function(){
   if(t?.auto==='delivery'){
     // 消すと自動で作り直されるので、「削除した」という目印だけ残す
     const v=stock[t.stockId];
-    if(await taskWrite(()=>set(ref(db,`tasks/${id}`),{id,auto:'delivery',stockId:t.stockId,removed:true}))&&v?.status1==='sold')
+    if(await taskWrite(async()=>{await restoreMerged(t);await set(ref(db,`tasks/${id}`),{id,auto:'delivery',stockId:t.stockId,removed:true});})&&v?.status1==='sold')
       await dbUpd(`stock/${t.stockId}`,{docDone:false,deliveryClean:false,deliveryMaint:false});
     return;
   }
@@ -1408,7 +1407,7 @@ window.toggleTaskDone=async function(id){
 function renderTaskArchive(){
   const today=taskDay(Date.now());
   const list=Object.values(tasks)
-    .filter(t=>t.title&&t.done&&taskDay(t.doneAt)!==today&&taskMatches(t))
+    .filter(t=>isShownTask(t)&&t.done&&taskDay(t.doneAt)!==today&&taskMatches(t))
     .sort((a,b)=>(b.doneAt||0)-(a.doneAt||0));
   let last='';
   document.getElementById('task-archive-list').innerHTML=list.length?list.map(t=>{
@@ -1974,7 +1973,6 @@ window.renderStock=function(){
     // 納車待ちボタン状態（ボタン生成より前に定義が必要）
     // 納車整備タスクがあれば、他の端末の操作もすぐ反映されるタスク側の状態を使う
     const dTask=deliveryTaskOf(v.id);
-    const docDoneOn=dTask?deliveryStepOn(dTask,'a4'):(v.docDone||false);
     // 納車待ち：1つでもON→点滅・納車準備中、全OFF→納車準備完了
     const isSold=s1==='sold';
     const prepOn=dTask?Object.keys(dTask.steps||{}).some(k=>deliveryStepOn(dTask,k)):(v.deliveryClean||v.deliveryMaint||v.docDone);
@@ -1987,7 +1985,6 @@ window.renderStock=function(){
       btnsHtml='<div class="action-btns-row">';
       if(s1==='sold'){
         btnsHtml+=`<button class="action-btn action-btn-task${openTasksOfCar(v.id).length?'':' none'}" onclick="openVehicleTasks(event,'${v.id}')">タスク<br>一覧</button>`;
-        btnsHtml+=`<button class="action-btn action-btn-doc ${docDoneOn?'on':''}" onclick="quickAction(event,'${v.id}','doc')">登録<br>手続</button>`;
       }else{
         btnsHtml+=`<button class="action-btn action-btn-clean ${cleanCls}" onclick="quickAction(event,'${v.id}','clean')">清掃<br>完了</button>`;
         btnsHtml+=`<button class="action-btn action-btn-photo ${photoCls}" onclick="quickAction(event,'${v.id}','photo')">撮影<br>完了</button>`;
@@ -2057,12 +2054,10 @@ window.renderStock=function(){
 window.quickAction=async function(e,id,type){
   e.stopPropagation();
   const v=stock[id];if(!v)return;
-  if(type==='doc'&&deliveryTaskOf(id)){await toggleDeliveryDoc(deliveryTaskOf(id));return;}
   const upd={};
   let turnedOn=false,turnedOff=false;
   if(type==='clean'){    upd.cleaned=!v.cleaned;         turnedOn=upd.cleaned; }
   if(type==='photo'){    upd.photographed=!v.photographed;turnedOn=upd.photographed; }
-  if(type==='doc')      upd.docDone=!v.docDone;
   if(type==='maintain'){
     upd.maintained=!v.maintained;
     turnedOn=upd.maintained;
@@ -2121,6 +2116,37 @@ function buildDeliveryTask(v,order){
   const title=[taskCarName(v),v.displayNote,'納車整備'].filter(Boolean).join(' ');
   return {id:'d_'+v.id,auto:'delivery',title,priority:'C',steps,stockId:v.id,vehicleName:taskCarName(v),order,done:false,createdAt:nowTs()};
 }
+// その車にもともとあった未完了タスクを、納車整備タスクの工程ボタンにまとめる。
+// 元のタスクは消さず mergedInto を付けて隠す(納車待ちの取消や納車整備タスクの削除で元に戻せる)
+function mergeIntoDelivery(dt){
+  const writes={};
+  const list=Object.values(tasks).filter(t=>isShownTask(t)&&!t.auto&&!t.done&&t.stockId===dt.stockId).sort(taskSort);
+  for(const o of list){
+    const title=o.title.replace(/\s+/g,' ').trim();
+    dt.steps['a8'+o.id]={label:title,done:false};
+    for(const [k,st] of Object.entries(o.steps||{}))if(st?.label)
+      dt.steps[`a8${o.id}_${k}`]={label:`${title}：${st.label}`,done:!!st.done,color:st.color||null};
+    if(taskPri(o)<dt.priority)dt.priority=taskPri(o); // 重要度は高い方
+    if(o.assignees)dt.assignees={...dt.assignees,...o.assignees};
+    if(o.due&&(!dt.due||o.due<dt.due))dt.due=o.due; // 期限は早い方
+    writes[`tasks/${o.id}/mergedInto`]=dt.id;
+  }
+  return writes;
+}
+// まとめたタスクを元に戻す(納車整備側で押した完了状態も引き継ぐ)
+async function restoreMerged(dt){
+  const writes={};
+  for(const o of Object.values(tasks)){
+    if(o.mergedInto!==dt.id)continue;
+    writes[`tasks/${o.id}/mergedInto`]=null;
+    for(const k of Object.keys(o.steps||{})){
+      const st=dt.steps?.[`a8${o.id}_${k}`];
+      if(st)writes[`tasks/${o.id}/steps/${k}/done`]=!!st.done;
+    }
+    if(dt.steps?.['a8'+o.id]?.done){writes[`tasks/${o.id}/done`]=true;writes[`tasks/${o.id}/doneAt`]=nowTs();}
+  }
+  if(Object.keys(writes).length)await update(ref(db),writes);
+}
 // タスクの状態をstockへ写す(他の版の画面や一覧の表示が食い違わないように)
 async function mirrorDelivery(id){
   const t=tasks[id];if(!t||t.auto!=='delivery')return;
@@ -2132,13 +2158,6 @@ async function mirrorDelivery(id){
   };
   if(Object.keys(upd).every(k=>!!v[k]===upd[k]))return;
   try{await dbUpd(`stock/${t.stockId}`,upd);}catch(err){console.error('mirrorDelivery error:',err);}
-}
-// 販売車カードの「登録手続」はタスクの登録手続ボタンと連動
-async function toggleDeliveryDoc(t){
-  const on=!deliveryStepOn(t,'a4');
-  const data={'steps/a4':{label:'登録手続',color:'#B000FF',done:!on}};
-  if(on&&t.done){data.done=false;data.doneAt=null;}
-  if(await taskWrite(()=>update(ref(db,`tasks/${t.id}`),data)))await mirrorDelivery(t.id);
 }
 // 納車待ちの車とタスクをそろえる。画面の古い内容で作ったり消したりしないよう、書く直前に最新を読んで確認する
 let tasksLoaded=false,deliverySyncing=false,deliveryResync=false;
@@ -2154,7 +2173,9 @@ async function syncDeliveryTasks(){
       const now=await latest(`stock/${v.id}`);
       if(!now||now.status1!=='sold'||await latest(`tasks/d_${v.id}`)){deliveryChecked.add(v.id);continue;}
       const order=Object.values(tasks).reduce((m,t)=>Math.max(m,t.order||0),0)+1;
-      await set(ref(db,`tasks/d_${v.id}`),buildDeliveryTask({...now,id:v.id},order));
+      const dt=buildDeliveryTask({...now,id:v.id},order);
+      const writes=mergeIntoDelivery(dt);
+      await update(ref(db),{[`tasks/${dt.id}`]:dt,...writes});
     }
     for(const t of Object.values(tasks)){
       if(t.auto!=='delivery'||!t.stockId||stock[t.stockId]?.status1==='sold'||deliveryChecked.has(t.stockId))continue;
@@ -2168,6 +2189,7 @@ async function syncDeliveryTasks(){
       }else{
         // 納車待ちを取り消した: タスクを片付ける(次に納車待ちになったら作り直す)。完了済みは過去の作業として残す
         if(t.title&&t.done){const id='t'+uid();await set(ref(db,`tasks/${id}`),{...t,id,auto:null});}
+        else if(t.title)await restoreMerged(t);
         await remove(ref(db,`tasks/${t.id}`));
       }
     }
